@@ -12,12 +12,11 @@ class WholeProjectGraphBuilder(BaseGraphBuilder):
     """Builds unified whole-project security knowledge graph connecting modules, functions, routes, sinks, and controls."""
 
     def build_graph(self, documents: list[ASTDocument], graph: SecurityGraph) -> None:
-        # Create Root Project Node
+        # Structural nodes describe the project. Evidence nodes contribute risk.
         proj_node = SecurityNode(
             id="node:project:root",
             type=NodeType.PROJECT,
             name="PythonHunterProject",
-            risk_score=10.0,
             confidence=Confidence.HIGH,
         )
         graph.add_node(proj_node)
@@ -29,7 +28,6 @@ class WholeProjectGraphBuilder(BaseGraphBuilder):
                 type=NodeType.MODULE,
                 name=doc.file_path,
                 file_path=doc.file_path,
-                risk_score=10.0,
                 confidence=Confidence.HIGH,
             )
             graph.add_node(mod_node)
@@ -56,7 +54,6 @@ class WholeProjectGraphBuilder(BaseGraphBuilder):
                         name=node.name,
                         file_path=doc.file_path,
                         location=Location(line_start=node.lineno, line_end=node.lineno, column_start=node.col_offset),
-                        risk_score=20.0,
                         confidence=Confidence.HIGH,
                     )
                     graph.add_node(fn_node)

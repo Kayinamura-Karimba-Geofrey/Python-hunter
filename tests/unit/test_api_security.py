@@ -21,7 +21,6 @@ from python_hunter.application.services.security_app_service import SecurityAppl
 from python_hunter.application.use_cases.analyze_vulnerabilities import (
     AnalyzeVulnerabilitiesUseCase,
 )
-from python_hunter.domain.policy.policy_evaluator import PolicyEngine
 from python_hunter.infrastructure.config.settings import Settings
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
 
@@ -33,7 +32,7 @@ PASSWORD_HASH = hash_password(PASSWORD, iterations=1_000)
 def workspace(tmp_path: Path) -> Path:
     root = tmp_path / "workspace"
     (root / "project").mkdir(parents=True)
-    (root / "project" / "app.py").write_text("print('hello')\n")
+    (root / "project" / "app.py").write_text("def greet():\n    return 'hello'\n")
     return root
 
 
@@ -142,6 +141,10 @@ def test_scan_runs_in_background_and_is_recorded(workspace: Path) -> None:
     assert record["status"] == "COMPLETED"
     assert record["target"] == str((workspace / "project").resolve())
     assert record["check_statuses"]["vulnerabilities"] == "completed"
+    assert record["findings_count"] == 0
+    assert record["risk_score"] == 0.0
+    assert record["gate_status"] == "PASS"
+    assert record["exit_code"] == 0
 
     repos = client.get("/api/v1/repositories", headers=headers).json()
     assert [r["url_or_path"] for r in repos] == [record["target"]]
@@ -152,7 +155,6 @@ def test_scan_runs_in_background_and_is_recorded(workspace: Path) -> None:
 def test_scan_with_a_failed_check_returns_partial_record(workspace: Path) -> None:
     with (
         patch.object(AnalyzeVulnerabilitiesUseCase, "execute", side_effect=RuntimeError("internal details")),
-        patch.object(PolicyEngine, "STRICT_PROFILE", []),
         _client(workspace) as client,
     ):
         headers = {"Authorization": f"Bearer {_token(client)}"}

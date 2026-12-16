@@ -24,7 +24,7 @@ class TestSecurityKnowledgeGraphEngine(unittest.TestCase):
         self.assertGreater(len(graph.nodes), 0)
         self.assertGreater(len(graph.edges), 0)
         self.assertGreater(len(attack_paths), 0)
-        self.assertGreaterEqual(project_risk.overall_score, 0.0)
+        self.assertGreaterEqual(project_risk.overall_score, 85.0)
 
     def test_graph_query_public_vulnerabilities(self) -> None:
         fixture_path = os.path.join(self.fixtures_dir, "simple_project", "app.py")
