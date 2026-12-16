@@ -2,6 +2,7 @@
 
 PYTHON ?= python3
 VENV ?= .venv
+PYH_API_PORT ?= 8000
 BIN := $(VENV)/bin
 
 $(BIN)/python:
@@ -35,11 +36,11 @@ typecheck:
 
 ## api: run the REST API locally (needs PYH_API_USERNAME and PYH_API_PASSWORD_HASH to log in)
 api:
-	$(BIN)/uvicorn python_hunter.application.api.app:app --reload
+	$(BIN)/uvicorn python_hunter.application.api.app:app --port "$(PYH_API_PORT)" --reload
 
 ## dashboard: install and start the React dashboard dev server
 dashboard:
-	cd apps/dashboard && npm ci && npm run dev
+	cd apps/dashboard && npm ci && PYH_API_PORT="$(PYH_API_PORT)" npm run dev
 
 clean:
 	rm -rf $(VENV) .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage

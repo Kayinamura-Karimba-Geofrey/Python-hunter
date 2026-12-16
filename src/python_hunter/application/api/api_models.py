@@ -32,9 +32,15 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ApiUser(BaseModel):
+    id: str
+    username: str
+    role: str = "Security Engineer"
+
+
 class LoginResponse(BaseModel):
     token: str
-    user: dict[str, Any]
+    user: ApiUser
 
 
 class SystemInfoResponse(BaseModel):

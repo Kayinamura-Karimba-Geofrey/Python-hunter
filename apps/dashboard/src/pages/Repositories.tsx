@@ -1,35 +1,79 @@
 import React, { useEffect, useState } from 'react';
 import { FolderGit2, Plus, Play } from 'lucide-react';
 import { api } from '../api/client';
-import type { Repository } from '../types';
+import type { Repository, ScanJob } from '../types';
 import { RiskBadge } from '../components/common/Badges';
 
-interface RepositoriesProps {
-  onNavigate: (route: string) => void;
-}
-
-export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
+export const Repositories: React.FC = () => {
   const [repos, setRepos] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [targetInput, setTargetInput] = useState('');
+  const [startingScan, setStartingScan] = useState(false);
+  const [scan, setScan] = useState<ScanJob | null>(null);
+  const [scanError, setScanError] = useState('');
+  const [repositoryError, setRepositoryError] = useState('');
+  const scanRunning = scan?.status === 'QUEUED' || scan?.status === 'RUNNING';
+  const completedScanId = scan?.status === 'COMPLETED' ? scan.scan_id : undefined;
+  const failedChecks = Object.entries(scan?.check_statuses ?? {})
+    .filter(([, status]) => status === 'failed')
+    .map(([check]) => check);
 
   useEffect(() => {
+    let active = true;
     api
       .getRepositories()
       .then((data) => {
-        setRepos(data);
-        setLoading(false);
+        if (active) {
+          setRepos(data);
+          setRepositoryError('');
+        }
       })
-      .catch(() => setLoading(false));
-  }, []);
+      .catch((error: Error) => {
+        if (active) setRepositoryError(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [completedScanId]);
+
+  useEffect(() => {
+    if (!scan || !scanRunning || scanError) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api.getScan(scan.scan_id, controller.signal)
+        .then((record) => {
+          if (!controller.signal.aborted) setScan(record);
+        })
+        .catch((error: Error) => {
+          if (!controller.signal.aborted) setScanError(error.message);
+        });
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [scan, scanRunning, scanError]);
+
+  const startScan = async (target: string) => {
+    setStartingScan(true);
+    setScanError('');
+    try {
+      setScan(await api.createScan(target, 'strict'));
+      setShowAddModal(false);
+      setTargetInput('');
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : 'Unable to start the scan.');
+    } finally {
+      setStartingScan(false);
+    }
+  };
 
   const handleAddRepo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetInput) return;
-    await api.createScan(targetInput, 'strict');
-    setShowAddModal(false);
-    onNavigate('/scans');
+    const target = targetInput.trim();
+    if (target) await startScan(target);
   };
 
   return (
@@ -42,7 +86,11 @@ export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
           </p>
         </div>
         <button
-          onClick={() => setShowAddModal(true)}
+          onClick={() => {
+            setScanError('');
+            setShowAddModal(true);
+          }}
+          disabled={startingScan || scanRunning}
           style={{
             backgroundColor: 'var(--color-accent-indigo)',
             color: '#fff',
@@ -60,6 +108,26 @@ export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
           <Plus size={16} /> Register Repository
         </button>
       </div>
+
+      {repositoryError && <p role="alert">{repositoryError}</p>}
+      {scanError && !showAddModal && (
+        <div role="alert">
+          {scanError}
+          {scanRunning && (
+            <button onClick={() => setScanError('')}>
+              Retry status check
+            </button>
+          )}
+        </div>
+      )}
+      {scan && (
+        <p role="status">
+          Scan {scan.status.toLowerCase()}
+          {scan.status === 'COMPLETED' && ` · ${scan.findings_count ?? 0} findings · Gate ${scan.gate_status}`}
+          {failedChecks.length > 0 && ` · Failed checks: ${failedChecks.join(', ')}`}
+          {scan.error && ` · ${scan.error}`}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
         {loading ? (
@@ -87,10 +155,8 @@ export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
                 </div>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => {
-                      api.createScan(repo.url_or_path, 'strict');
-                      onNavigate('/scans');
-                    }}
+                    onClick={() => void startScan(repo.url_or_path)}
+                    disabled={startingScan || scanRunning}
                     style={{
                       backgroundColor: 'var(--bg-accent)',
                       border: '1px solid var(--border-color)',
@@ -136,8 +202,9 @@ export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
           >
             <h3 style={{ fontSize: '1.1rem', fontWeight: 600 }}>Register New Repository Target</h3>
             <div className="flex flex-col gap-1">
-              <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Target Path or GitHub Repo URL</label>
+              <label htmlFor="scan-target" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Target Path or GitHub Repo URL</label>
               <input
+                id="scan-target"
                 required
                 placeholder="e.g. /path/to/project OR https://github.com/org/repo"
                 value={targetInput}
@@ -152,6 +219,7 @@ export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
                 }}
               />
             </div>
+            {scanError && <p role="alert">{scanError}</p>}
             <div className="flex justify-between" style={{ marginTop: '0.5rem' }}>
               <button
                 type="button"
@@ -162,6 +230,7 @@ export const Repositories: React.FC<RepositoriesProps> = ({ onNavigate }) => {
               </button>
               <button
                 type="submit"
+                disabled={startingScan}
                 style={{
                   backgroundColor: 'var(--color-accent-indigo)',
                   color: '#fff',

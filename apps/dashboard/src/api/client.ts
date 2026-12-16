@@ -13,12 +13,13 @@ import type {
   Regression,
   Report,
   Repository,
+  ScanJob,
   Service,
   SystemInfo,
   User,
 } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 class ApiClient {
   private token: string | null = localStorage.getItem('pyh_token');
@@ -36,15 +37,15 @@ class ApiClient {
     return this.token;
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-Request-ID': crypto.randomUUID(),
-      ...(options.headers as Record<string, string>),
-    };
+  private async request<T>(endpoint: string, options: RequestInit = {}, authenticated = true): Promise<T> {
+    const headers = new Headers(options.headers);
+    if (options.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
 
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    const token = authenticated ? this.token : null;
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
     }
 
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -52,15 +53,14 @@ class ApiClient {
       headers,
     });
 
-    if (response.status === 401) {
+    if (response.status === 401 && token && token === this.token) {
       this.setToken(null);
-      window.location.href = '#/login';
-      throw new Error('Unauthorized session expired. Please log in again.');
+      window.dispatchEvent(new Event('pyh:session-expired'));
     }
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ detail: 'An unexpected API error occurred.' }));
-      throw new Error(errorData.detail || `HTTP Error ${response.status}`);
+      const errorData = await response.json().catch(() => null);
+      throw new Error(typeof errorData?.detail === 'string' ? errorData.detail : `API request failed (HTTP ${response.status}).`);
     }
 
     return response.json();
@@ -70,13 +70,17 @@ class ApiClient {
     const data = await this.request<{ token: string; user: User }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
-    });
+    }, false);
     this.setToken(data.token);
     return data;
   }
 
   public async getSystemInfo(): Promise<SystemInfo> {
     return this.request<SystemInfo>('/api/v1/system');
+  }
+
+  public async getCurrentUser(signal: AbortSignal): Promise<User> {
+    return this.request<User>('/api/v1/auth/me', { signal });
   }
 
   public async getDashboardSummary(): Promise<DashboardSummary> {
@@ -87,11 +91,15 @@ class ApiClient {
     return this.request<Repository[]>('/api/v1/repositories');
   }
 
-  public async createScan(targetPath: string, profile: string = 'strict'): Promise<{ scan_id: string; message: string }> {
+  public async createScan(targetPath: string, profile: string = 'strict'): Promise<ScanJob> {
     return this.request('/api/v1/scans', {
       method: 'POST',
       body: JSON.stringify({ target_path: targetPath, profile }),
     });
+  }
+
+  public async getScan(scanId: string, signal: AbortSignal): Promise<ScanJob> {
+    return this.request<ScanJob>(`/api/v1/scans/${encodeURIComponent(scanId)}`, { signal });
   }
 
   public async getFindings(severity?: string, status?: string, search?: string): Promise<Finding[]> {

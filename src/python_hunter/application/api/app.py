@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from python_hunter import __version__
 from python_hunter.application.api.api_models import (
     ApiEndpointModel,
+    ApiUser,
     AttackPathModel,
     AuditLogModel,
     ComplianceControlModel,
@@ -122,7 +123,7 @@ def create_app(
             app_service.store.append_audit("LOGIN", req.username[:128], "api", "FAILURE")
             raise HTTPException(status_code=401, detail="Invalid username or password.") from None
         app_service.store.append_audit("LOGIN", req.username, "api", "SUCCESS")
-        return LoginResponse(token=token, user={"id": req.username, "username": req.username, "role": "Security Engineer"})
+        return LoginResponse(token=token, user=ApiUser(id=req.username, username=req.username))
 
     @app.post("/api/v1/github/webhooks")
     async def handle_github_webhook(
@@ -150,6 +151,10 @@ def create_app(
     # Authenticated endpoints
 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_user)])
+
+    @api.get("/auth/me", response_model=ApiUser)
+    def get_current_user(user: str = Depends(require_user)) -> ApiUser:
+        return ApiUser(id=user, username=user)
 
     @api.get("/system", response_model=SystemInfoResponse)
     def get_system() -> dict[str, Any]:

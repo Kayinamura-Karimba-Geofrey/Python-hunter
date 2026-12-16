@@ -93,6 +93,12 @@ make api                                        # http://127.0.0.1:8000
 make dashboard                                  # http://localhost:5173
 ```
 
+Vite forwards dashboard requests under `/api` to the local API. If port 8000 is
+occupied, pass the same `PYH_API_PORT` to both commands, such as
+`make api PYH_API_PORT=8001` and `make dashboard PYH_API_PORT=8001`.
+For a dashboard hosted on a separate origin, set `VITE_API_BASE_URL` at build
+time and include the dashboard origin in `PYH_API_CORS_ORIGINS`.
+
 Scans from the CLI and the API are recorded in `PYH_DATA_DIR` (default `~/.python-hunter`), and the dashboard reports on those recorded scans. See [Configuration](docs/reference/configuration.md) for every setting.
 
 ---

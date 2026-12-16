@@ -8,7 +8,15 @@ export interface User {
   id: string;
   username: string;
   role: string;
-  email: string;
+}
+
+export interface ScanJob {
+  scan_id: string;
+  status: JobStatusType;
+  error?: string;
+  findings_count?: number;
+  gate_status?: GateStatusType;
+  check_statuses?: Record<string, 'completed' | 'skipped' | 'failed'>;
 }
 
 export interface SystemInfo {

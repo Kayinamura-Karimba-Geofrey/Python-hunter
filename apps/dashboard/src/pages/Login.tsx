@@ -11,14 +11,19 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+    setSubmitting(true);
     try {
       const res = await api.login(username, password);
       onLoginSuccess(res.user);
-    } catch (err: any) {
-      setError(err.message || 'Login failed');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login failed.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -64,8 +69,10 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Username</label>
+            <label htmlFor="username" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Username</label>
             <input
+              id="username"
+              autoComplete="username"
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -82,8 +89,10 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           </div>
 
           <div className="flex flex-col gap-1">
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Password</label>
+            <label htmlFor="password" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Password</label>
             <input
+              id="password"
+              autoComplete="current-password"
               required
               type="password"
               value={password}
@@ -103,6 +112,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
         <button
           type="submit"
+          disabled={submitting}
           style={{
             backgroundColor: 'var(--color-accent-indigo)',
             color: '#fff',

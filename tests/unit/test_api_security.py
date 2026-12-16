@@ -18,7 +18,9 @@ from python_hunter.application.api.security import (
     verify_password,
 )
 from python_hunter.application.services.security_app_service import SecurityApplicationService
-from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import (
+    AnalyzeVulnerabilitiesUseCase,
+)
 from python_hunter.domain.policy.policy_evaluator import PolicyEngine
 from python_hunter.infrastructure.config.settings import Settings
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
@@ -88,13 +90,26 @@ def test_login_rejects_wrong_password(workspace: Path) -> None:
 
 def test_protected_endpoints_require_token(workspace: Path) -> None:
     client = _client(workspace)
-    for path in ("/api/v1/findings", "/api/v1/dashboard/summary", "/api/v1/system"):
+    for path in ("/api/v1/auth/me", "/api/v1/findings", "/api/v1/dashboard/summary", "/api/v1/system"):
         assert client.get(path).status_code == 401
         assert client.get(path, headers={"Authorization": "Bearer not-a-token"}).status_code == 401
     token = _token(client)
     res = client.get("/api/v1/findings", headers={"Authorization": f"Bearer {token}"})
     assert res.status_code == 200
     assert res.json() == []
+
+
+def test_current_user_matches_login_identity(workspace: Path) -> None:
+    with _client(workspace, PYH_API_USERNAME="dashboard-analyst") as client:
+        login = client.post(
+            "/api/v1/auth/login", json={"username": "dashboard-analyst", "password": PASSWORD}
+        )
+        assert login.status_code == 200
+        session = login.json()
+        response = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {session['token']}"})
+        assert response.status_code == 200
+        assert response.json() == session["user"]
+        assert response.json()["username"] == "dashboard-analyst"
 
 
 def test_health_is_public(workspace: Path) -> None:

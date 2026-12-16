@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from './api/client';
 import type { Finding, User } from './types';
 import { Layout } from './components/layout/Layout';
@@ -23,12 +23,37 @@ import {
 } from './pages/ExtraPages';
 
 export function App() {
-  const [user, setUser] = useState<User | null>(
-    api.getToken() ? { id: 'usr-1', username: 'secops', role: 'Security Engineer', email: 'secops@pythonhunter.io' } : null
-  );
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(() => Boolean(api.getToken()));
   const [currentRoute, setCurrentRoute] = useState<string>('/dashboard');
   const [filterSeverity, setFilterSeverity] = useState<string>('');
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const onSessionExpired = () => setUser(null);
+    window.addEventListener('pyh:session-expired', onSessionExpired);
+    if (api.getToken()) {
+      api.getCurrentUser(controller.signal)
+        .then((currentUser) => {
+          if (!controller.signal.aborted) setUser(currentUser);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setUser(null);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setCheckingSession(false);
+        });
+    }
+    return () => {
+      controller.abort();
+      window.removeEventListener('pyh:session-expired', onSessionExpired);
+    };
+  }, []);
+
+  if (checkingSession) {
+    return <p role="status">Checking session…</p>;
+  }
 
   if (!user) {
     return <Login onLoginSuccess={(u) => setUser(u)} />;
@@ -51,11 +76,11 @@ export function App() {
       case '/dashboard':
         return <Dashboard onNavigate={handleNavigate} />;
       case '/repositories':
-        return <Repositories onNavigate={handleNavigate} />;
+        return <Repositories />;
       case '/pull-requests':
         return <PullRequestSecurity />;
       case '/scans':
-        return <Repositories onNavigate={handleNavigate} />;
+        return <Repositories />;
       case '/findings':
         return <Findings initialSeverity={filterSeverity} onSelectFinding={(f) => setSelectedFinding(f)} />;
       case '/attack-paths':
