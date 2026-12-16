@@ -25,22 +25,4 @@ class PYHSecret001GenericAPIKey(SecretDetector):
         )
 
     def detect(self, content: str, file_path: str, context: AnalysisContext) -> list[SecretCandidate]:
-        candidates: list[SecretCandidate] = []
-        for line_num, line in enumerate(content.splitlines(), start=1):
-            for match in self.PATTERN.finditer(line):
-                var_name = match.group(1)
-                secret_val = match.group(2)
-                col = match.start(2)
-                candidates.append(
-                    SecretCandidate(
-                        value=secret_val,
-                        file_path=file_path,
-                        line=line_num,
-                        column=col,
-                        detector_id=self.id,
-                        secret_type=self.secret_type,
-                        context_key=var_name,
-                        evidence_snippet=line.strip(),
-                    )
-                )
-        return candidates
+        return self._detect_assignments(self.PATTERN, content, file_path)

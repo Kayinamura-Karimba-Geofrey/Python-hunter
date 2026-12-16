@@ -62,8 +62,7 @@ class SecretRedactor:
     def redact_finding_dict(cls, finding: Dict[str, Any]) -> Dict[str, Any]:
         redacted = dict(finding)
         # Redact snippet or title if secret detected
-        if "code_snippet" in redacted and redacted["code_snippet"]:
-            snippet = redacted["code_snippet"]
+        if snippet := redacted.get("code_snippet"):
             # Look for common secret patterns (tokens, API keys, passwords)
             snippet = re.sub(r'(?i)(api[_-]?key|secret|password|token|bearer)\s*=\s*["\']([^"\']+)["\']',
                              lambda m: f'{m.group(1)}="{cls.redact_secret(m.group(2))}"', snippet)

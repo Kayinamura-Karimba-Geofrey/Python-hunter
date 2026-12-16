@@ -12,7 +12,6 @@ from python_hunter.application.orchestrator.scan_context import (
     ScanResult,
 )
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
-from python_hunter.application.use_cases.analyze_exploitability import AnalyzeExploitabilityUseCase
 from python_hunter.application.use_cases.analyze_knowledge_graph import AnalyzeKnowledgeGraphUseCase
 from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
 from python_hunter.application.use_cases.analyze_vulnerabilities import (
@@ -22,7 +21,6 @@ from python_hunter.domain.dependencies.npm_supply_chain import NPMSupplyChainAna
 from python_hunter.domain.dependencies.pypi_supply_chain import PyPISupplyChainAnalyzer
 from python_hunter.domain.discovery.language_detector import LanguageDetector
 from python_hunter.domain.findings.finding import Finding
-from python_hunter.domain.language.registry import LanguageRegistry
 from python_hunter.domain.malware.analyzers.polinrider_detector import PolinRiderDetector
 from python_hunter.domain.malware.cleaners.polinrider_cleaner import PolinRiderCleaner
 from python_hunter.infrastructure.repository.repository_manager import RepositoryManager
@@ -36,9 +34,7 @@ class ScanOrchestrator:
         self.target_resolver = TargetResolver()
         self.repo_manager = RepositoryManager()
         self.language_detector = LanguageDetector()
-        self.language_registry = LanguageRegistry()
         self.graph_use_case = AnalyzeKnowledgeGraphUseCase()
-        self.exploitability_use_case = AnalyzeExploitabilityUseCase()
         self.polinrider_detector = PolinRiderDetector()
         self.polinrider_cleaner = PolinRiderCleaner()
         self.npm_supply_chain = NPMSupplyChainAnalyzer()
@@ -115,19 +111,17 @@ class ScanOrchestrator:
             # Execute Knowledge Graph & Attack Path Analysis
             graph, attack_paths, project_risk = self.graph_use_case.execute(local_path)
 
-            if all_findings and project_risk:
-                has_critical = any(f.severity.value == "CRITICAL" for f in all_findings)
-                has_high = any(f.severity.value == "HIGH" for f in all_findings)
-                has_medium = any(f.severity.value == "MEDIUM" for f in all_findings)
-                if has_critical or has_high:
+            severities = {finding.severity.value for finding in all_findings}
+            has_violations = bool(severities & {"CRITICAL", "HIGH"})
+            if severities and project_risk:
+                if has_violations:
                     project_risk.overall_score = max(project_risk.overall_score, 90.0)
-                elif has_medium:
+                elif "MEDIUM" in severities:
                     project_risk.overall_score = max(project_risk.overall_score, 50.0)
                 else:
                     project_risk.overall_score = max(project_risk.overall_score, 20.0)
 
             context.end_time = datetime.now(timezone.utc).isoformat()
-            has_violations = any(f.severity.value in ("CRITICAL", "HIGH") for f in all_findings)
             result = ScanResult(
                 context=context,
                 findings=all_findings,

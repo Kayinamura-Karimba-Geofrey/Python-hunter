@@ -24,14 +24,6 @@ export interface ScanRun extends ScanJob {
   created_at: string;
 }
 
-export interface SystemInfo {
-  name: string;
-  version: string;
-  supported_languages: string[];
-  supported_frameworks: string[];
-  status: string;
-}
-
 export interface DashboardSummary {
   security_score: number;
   previous_score: number;

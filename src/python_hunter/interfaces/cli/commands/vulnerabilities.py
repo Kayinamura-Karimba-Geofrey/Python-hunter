@@ -5,7 +5,9 @@ import json
 import sys
 from typing import Any
 
-from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import (
+    AnalyzeVulnerabilitiesUseCase,
+)
 from python_hunter.domain.common.enums import Severity
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.vulnerabilities.models import VulnerabilityMatch
@@ -48,20 +50,18 @@ def register_vulnerabilities_subcommand(subparsers: argparse._SubParsersAction) 
     )
 
 
-def run_vulnerabilities_command(args: list[str] | None = None) -> int:
+def run_vulnerabilities_command(args: list[str] | argparse.Namespace | None = None) -> int:
     """Execute 'python-hunter vulnerabilities' subcommand."""
-    parser = argparse.ArgumentParser(prog="python-hunter vulnerabilities")
-    subparsers = parser.add_subparsers(dest="command")
-    register_vulnerabilities_subcommand(subparsers)
-
-    if args is None:
-        args = sys.argv[1:]
-
-    # Parse arguments
-    if args and args[0] == "vulnerabilities":
-        parsed_args = parser.parse_args(args)
+    if isinstance(args, argparse.Namespace):
+        parsed_args = args
     else:
-        parsed_args = parser.parse_args(["vulnerabilities"] + args)
+        parser = argparse.ArgumentParser(prog="python-hunter vulnerabilities")
+        register_vulnerabilities_subcommand(parser.add_subparsers(dest="command"))
+        if args is None:
+            args = sys.argv[1:]
+        if not args or args[0] != "vulnerabilities":
+            args = ["vulnerabilities", *args]
+        parsed_args = parser.parse_args(args)
 
     use_case = AnalyzeVulnerabilitiesUseCase(offline=parsed_args.offline)
     result = use_case.execute(parsed_args.target)

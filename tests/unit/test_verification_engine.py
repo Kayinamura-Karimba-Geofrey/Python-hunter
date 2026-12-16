@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 
 from python_hunter.application.services.security_app_service import SecurityApplicationService
 from python_hunter.domain.common.enums import (
-    TestSafetyLevel,
+    TestSafetyLevel as SafetyLevel,
+)
+from python_hunter.domain.common.enums import (
     VerificationConfidence,
     VerificationMode,
     VerificationStatus,
@@ -73,7 +75,7 @@ class TestSecurityVerificationEngine(unittest.TestCase):
         res = self.engine.verify_finding(finding, mode=VerificationMode.PASSIVE)
         self.assertEqual(res.verification_status, VerificationStatus.LIKELY_EXPLOITABLE)
         self.assertEqual(res.confidence, VerificationConfidence.HIGH)
-        self.assertEqual(res.safety_level, TestSafetyLevel.PASSIVE_ONLY)
+        self.assertEqual(res.safety_level, SafetyLevel.PASSIVE_ONLY)
         self.assertIn("Passive Verification Confirmed", res.evidence)
 
     def test_safety_validator_denylist_blocking(self) -> None:

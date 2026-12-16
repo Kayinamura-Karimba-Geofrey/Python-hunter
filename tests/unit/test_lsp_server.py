@@ -10,7 +10,6 @@ import unittest
 from python_hunter.interfaces.cli.commands.diagnostics import run_diagnostics_command
 from python_hunter.interfaces.lsp.analyzer import LSPSecurityAnalyzer
 from python_hunter.interfaces.lsp.protocol import (
-    DiagnosticSeverity,
     path_to_uri,
     read_lsp_message,
     uri_to_path,

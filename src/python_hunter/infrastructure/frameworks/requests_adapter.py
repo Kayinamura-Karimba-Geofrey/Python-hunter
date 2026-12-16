@@ -3,14 +3,12 @@
 from typing import Any
 
 from python_hunter.domain.ast.models import ASTDocument
-from python_hunter.domain.callgraph.models import EntryPoint
 from python_hunter.domain.common.enums import Confidence
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.frameworks.adapter import BaseFrameworkAdapter
 from python_hunter.domain.frameworks.models import (
     FrameworkEvidence,
     FrameworkProfile,
-    FrameworkRoute,
     FrameworkType,
 )
 from python_hunter.domain.taint.models import TaintSinkCategory, TaintSourceCategory
@@ -41,12 +39,6 @@ class RequestsAdapter(BaseFrameworkAdapter):
                         )
                     )
         return evidences
-
-    def discover_entry_points(self, documents: list[ASTDocument]) -> list[EntryPoint]:
-        return []
-
-    def discover_routes(self, documents: list[ASTDocument]) -> list[FrameworkRoute]:
-        return []
 
     def discover_sources(self, documents: list[ASTDocument]) -> dict[str, TaintSourceCategory]:
         return {}

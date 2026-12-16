@@ -16,7 +16,6 @@ import type {
   ScanJob,
   ScanRun,
   Service,
-  SystemInfo,
   User,
 } from '../types';
 
@@ -76,10 +75,6 @@ class ApiClient {
     return data;
   }
 
-  public async getSystemInfo(): Promise<SystemInfo> {
-    return this.request<SystemInfo>('/api/v1/system');
-  }
-
   public async getCurrentUser(signal: AbortSignal): Promise<User> {
     return this.request<User>('/api/v1/auth/me', { signal });
   }
@@ -112,10 +107,6 @@ class ApiClient {
     if (severity) params.append('severity', severity);
     if (search) params.append('search', search);
     return this.request<Finding[]>(`/api/v1/findings?${params.toString()}`, { signal });
-  }
-
-  public async getFindingDetail(id: string): Promise<Finding> {
-    return this.request<Finding>(`/api/v1/findings/${id}`);
   }
 
   public async getAttackPaths(): Promise<AttackPath[]> {
@@ -168,23 +159,6 @@ class ApiClient {
 
   public async getWebhookStatus(): Promise<any> {
     return this.request<any>('/api/v1/github/webhooks/status');
-  }
-
-  public async getLanguages(language?: string): Promise<any[]> {
-    const q = language ? `?language=${encodeURIComponent(language)}` : '';
-    return this.request<any[]>(`/api/v1/languages${q}`);
-  }
-
-  public async getFrameworks(language?: string): Promise<any[]> {
-    const q = language ? `?language=${encodeURIComponent(language)}` : '';
-    return this.request<any[]>(`/api/v1/frameworks${q}`);
-  }
-
-  public async polyglotScan(workspacePath: string, languages?: string[]): Promise<any> {
-    return this.request<any>('/api/v1/languages/polyglot-scan', {
-      method: 'POST',
-      body: JSON.stringify({ workspace_path: workspacePath, selected_languages: languages }),
-    });
   }
 }
 

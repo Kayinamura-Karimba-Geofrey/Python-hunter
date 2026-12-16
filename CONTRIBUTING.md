@@ -10,7 +10,7 @@ Thank you for your interest in contributing to **Python Hunter**!
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
-   pip install -e ".[dev,api,worker]"
+   pip install -e ".[dev]"
    pre-commit install
    ```
 

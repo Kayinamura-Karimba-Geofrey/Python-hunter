@@ -19,8 +19,19 @@ from python_hunter.interfaces.cli.commands.callgraph import (
 )
 from python_hunter.interfaces.cli.commands.ci import run_ci_command
 from python_hunter.interfaces.cli.commands.clean import register_clean_command, run_clean_command
-from python_hunter.interfaces.cli.commands.dependencies import run_dependencies_command
+from python_hunter.interfaces.cli.commands.dependencies import (
+    register_dependencies_command,
+    run_dependencies_command,
+)
+from python_hunter.interfaces.cli.commands.diagnostics import (
+    register_diagnostics_command,
+    run_diagnostics_command,
+)
 from python_hunter.interfaces.cli.commands.discover import run_discover_command
+from python_hunter.interfaces.cli.commands.fix import (
+    register_fix_command,
+    run_fix_command,
+)
 from python_hunter.interfaces.cli.commands.git import (
     register_git_subcommand,
     run_git_command,
@@ -42,6 +53,10 @@ from python_hunter.interfaces.cli.commands.languages import (
     handle_languages_command,
     register_languages_command,
 )
+from python_hunter.interfaces.cli.commands.lsp import (
+    register_lsp_command,
+    run_lsp_command,
+)
 from python_hunter.interfaces.cli.commands.operations import (
     register_operations_commands,
     run_alerts_command,
@@ -50,15 +65,27 @@ from python_hunter.interfaces.cli.commands.operations import (
     run_jobs_command,
     run_monitor_command,
 )
+from python_hunter.interfaces.cli.commands.report import (
+    register_report_command,
+    run_report_command,
+)
 from python_hunter.interfaces.cli.commands.rules import (
     run_rules_info_command,
     run_rules_list_command,
+)
+from python_hunter.interfaces.cli.commands.sbom import (
+    register_sbom_command,
+    run_sbom_command,
 )
 from python_hunter.interfaces.cli.commands.scan import register_scan_command, run_scan_command
 from python_hunter.interfaces.cli.commands.secrets import run_workspace_secrets_command
 from python_hunter.interfaces.cli.commands.taint import (
     register_taint_subcommand,
     run_taint_command,
+)
+from python_hunter.interfaces.cli.commands.tui import (
+    register_tui_command,
+    run_tui_command,
 )
 from python_hunter.interfaces.cli.commands.verify import (
     handle_verify_command,
@@ -71,6 +98,14 @@ from python_hunter.interfaces.cli.commands.vulnerabilities import (
 
 HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     "scan": run_scan_command,
+    "dependencies": run_dependencies_command,
+    "sbom": run_sbom_command,
+    "report": run_report_command,
+    "fix": run_fix_command,
+    "tui": run_tui_command,
+    "lsp": run_lsp_command,
+    "diagnostics": run_diagnostics_command,
+    "vulnerabilities": run_vulnerabilities_command,
     "clean": run_clean_command,
     "github": run_github_command,
     "intelligence": run_intelligence_command,
@@ -189,12 +224,7 @@ def create_parser() -> argparse.ArgumentParser:
     )
 
     # Command: dependencies
-    dep_cmd_parser = subparsers.add_parser("dependencies", help="Analyze project dependencies and supply-chain security")
-    dep_cmd_parser.add_argument("target", nargs="?", default=".", help="Target directory or manifest file to analyze")
-    dep_cmd_parser.add_argument("--tree", action="store_true", help="Display ascii dependency tree")
-    dep_cmd_parser.add_argument(
-        "--format", choices=["text", "json"], default="text", help="Output display format (text or json)"
-    )
+    register_dependencies_command(subparsers)
 
     # Command: vulnerabilities
     register_vulnerabilities_subcommand(subparsers)
@@ -232,187 +262,22 @@ def create_parser() -> argparse.ArgumentParser:
     register_integrations_command(subparsers)
 
     # Command: sbom
-    sbom_parser = subparsers.add_parser(
-        "sbom", help="Generate CycloneDX 1.5 or SPDX 2.3 Software Bill of Materials (SBOM)"
-    )
-    sbom_parser.add_argument(
-        "target",
-        nargs="?",
-        default=".",
-        help="Target project directory or manifest file (default: .)",
-    )
-    sbom_parser.add_argument(
-        "--format",
-        "-f",
-        choices=["cyclonedx", "cdx", "spdx", "spdx-json"],
-        default="cyclonedx",
-        help="SBOM standard format (default: cyclonedx)",
-    )
-    sbom_parser.add_argument(
-        "--spec-version",
-        default=None,
-        help="Specification version (e.g. 1.5, 1.4 for CycloneDX; 2.3, 2.2 for SPDX)",
-    )
-    sbom_parser.add_argument(
-        "-o",
-        "--output",
-        default=None,
-        help="Output file path (default: stdout)",
-    )
-    sbom_parser.add_argument(
-        "--include-vulns",
-        action="store_true",
-        help="Embed matched vulnerability findings into CycloneDX SBOM document",
-    )
+    register_sbom_command(subparsers)
 
     # Command: report
-    report_parser = subparsers.add_parser(
-        "report", help="Generate executive, compliance, and developer security reports"
-    )
-    report_parser.add_argument(
-        "target",
-        nargs="?",
-        default=".",
-        help="Target project directory or manifest file to audit (default: .)",
-    )
-    report_parser.add_argument(
-        "--type",
-        choices=["executive", "compliance", "technical"],
-        default="executive",
-        help="Report archetype (default: executive)",
-    )
-    report_parser.add_argument(
-        "--format",
-        "-f",
-        choices=["html", "markdown", "md", "json"],
-        default="html",
-        help="Report export format (default: html)",
-    )
-    report_parser.add_argument(
-        "--framework",
-        default="owasp-top-10",
-        help="Compliance framework benchmark (e.g. owasp-top-10, nist, soc-2, iso27001, cis)",
-    )
-    report_parser.add_argument(
-        "-o",
-        "--output",
-        default=None,
-        help="Output file path (default: python-hunter-report.html or stdout)",
-    )
-    report_parser.add_argument(
-        "--organization",
-        default="Enterprise Security",
-        help="Organization or team name to appear on report header",
-    )
-    report_parser.add_argument(
-        "--title",
-        default=None,
-        help="Custom report title",
-    )
+    register_report_command(subparsers)
 
     # Command: fix
-    fix_parser = subparsers.add_parser(
-        "fix", help="Automatically bump and pin vulnerable or unconstrained dependencies"
-    )
-    fix_parser.add_argument(
-        "target",
-        nargs="?",
-        default=".",
-        help="Target project directory or repository (default: .)",
-    )
-    fix_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Preview proposed dependency updates without writing changes to disk",
-    )
-    fix_parser.add_argument(
-        "--unpinned-only",
-        action="store_true",
-        help="Only pin unconstrained or broad dependencies",
-    )
-    fix_parser.add_argument(
-        "--vulns-only",
-        action="store_true",
-        help="Only fix dependencies matching known vulnerability advisories",
-    )
-    fix_parser.add_argument(
-        "--create-pr",
-        action="store_true",
-        help="Commit changes, push remediation branch, and open a GitHub Pull Request",
-    )
-    fix_parser.add_argument(
-        "--branch",
-        default="",
-        help="Target base Git branch for Pull Request (default: main)",
-    )
-    fix_parser.add_argument(
-        "--format",
-        choices=["terminal", "json"],
-        default="terminal",
-        help="Output display format (default: terminal)",
-    )
+    register_fix_command(subparsers)
 
     # Command: tui
-    tui_parser = subparsers.add_parser(
-        "tui", help="Launch interactive terminal dashboard to inspect findings and attack paths"
-    )
-    tui_parser.add_argument(
-        "target",
-        nargs="?",
-        default=".",
-        help="Target project directory or repository (default: .)",
-    )
-    tui_parser.add_argument(
-        "--snapshot",
-        action="store_true",
-        help="Print terminal dashboard snapshot and exit without launching curses UI",
-    )
+    register_tui_command(subparsers)
 
     # Command: lsp
-    lsp_parser = subparsers.add_parser(
-        "lsp", help="Run Language Server Protocol (LSP 3.17) server for real-time in-editor security diagnostics"
-    )
-    lsp_parser.add_argument(
-        "--stdio",
-        action="store_true",
-        default=True,
-        help="Run language server over standard input and output (default, used by VS Code / Neovim)",
-    )
-    lsp_parser.add_argument(
-        "--tcp",
-        metavar="[HOST:]PORT",
-        default="",
-        help="Listen for LSP client connections over TCP (e.g. 2087 or 127.0.0.1:2087)",
-    )
-    lsp_parser.add_argument(
-        "--log-file",
-        metavar="PATH",
-        default="",
-        help="Log server operations and JSON-RPC wire messages to specified file",
-    )
+    register_lsp_command(subparsers)
 
     # Command: diagnostics
-    diag_parser = subparsers.add_parser(
-        "diagnostics", help="Emit security diagnostics in editor-friendly formats (gcc, lsp, codeclimate, rdjson)"
-    )
-    diag_parser.add_argument(
-        "target",
-        nargs="?",
-        default=".",
-        help="Target file or project directory to evaluate (default: .)",
-    )
-    diag_parser.add_argument(
-        "--format",
-        choices=["gcc", "lsp", "json", "codeclimate", "rdjson"],
-        default="gcc",
-        help="Output format (default: gcc)",
-    )
-    diag_parser.add_argument(
-        "--fail-on",
-        choices=["critical", "high", "medium", "low", "none"],
-        default="high",
-        help="Exit with failure status if findings meet or exceed severity (default: high)",
-    )
+    register_diagnostics_command(subparsers)
 
     return parser
 
@@ -458,96 +323,8 @@ def run_cli(args: list[str] | None = None) -> int:
     if parsed_args.command == "secrets":
         return run_workspace_secrets_command(parsed_args.target, parsed_args.format)
 
-    if parsed_args.command == "dependencies":
-        cmd_args = [parsed_args.target, "--format", parsed_args.format]
-        if getattr(parsed_args, "tree", False):
-            cmd_args.append("--tree")
-        return run_dependencies_command(cmd_args)
-
-    if parsed_args.command == "vulnerabilities":
-        v_args = [parsed_args.target, "--format", parsed_args.format]
-        if getattr(parsed_args, "details", False):
-            v_args.append("--details")
-        if getattr(parsed_args, "offline", False):
-            v_args.append("--offline")
-        if getattr(parsed_args, "fail_on", None):
-            v_args.extend(["--fail-on", parsed_args.fail_on])
-        return run_vulnerabilities_command(v_args)
-
     if parsed_args.command == "git":
         return run_git_command(parsed_args)
-
-    if parsed_args.command == "sbom":
-        from python_hunter.interfaces.cli.commands.sbom import run_sbom_command
-
-        s_args = [parsed_args.target, "--format", parsed_args.format]
-        if getattr(parsed_args, "spec_version", None):
-            s_args.extend(["--spec-version", parsed_args.spec_version])
-        if getattr(parsed_args, "output", None):
-            s_args.extend(["-o", parsed_args.output])
-        if getattr(parsed_args, "include_vulns", False):
-            s_args.append("--include-vulns")
-        return run_sbom_command(s_args)
-
-    if parsed_args.command == "report":
-        from python_hunter.interfaces.cli.commands.report import run_report_command
-
-        r_args = [parsed_args.target, "--type", parsed_args.type, "--format", parsed_args.format]
-        if getattr(parsed_args, "framework", None):
-            r_args.extend(["--framework", parsed_args.framework])
-        if getattr(parsed_args, "output", None):
-            r_args.extend(["-o", parsed_args.output])
-        if getattr(parsed_args, "organization", None):
-            r_args.extend(["--organization", parsed_args.organization])
-        if getattr(parsed_args, "title", None):
-            r_args.extend(["--title", parsed_args.title])
-        return run_report_command(r_args)
-
-    if parsed_args.command == "fix":
-        from python_hunter.interfaces.cli.commands.fix import run_fix_command
-
-        f_args = [parsed_args.target, "--format", parsed_args.format]
-        if getattr(parsed_args, "dry_run", False):
-            f_args.append("--dry-run")
-        if getattr(parsed_args, "unpinned_only", False):
-            f_args.append("--unpinned-only")
-        if getattr(parsed_args, "vulns_only", False):
-            f_args.append("--vulns-only")
-        if getattr(parsed_args, "create_pr", False):
-            f_args.append("--create-pr")
-        if getattr(parsed_args, "branch", ""):
-            f_args.extend(["--branch", parsed_args.branch])
-        return run_fix_command(f_args)
-
-    if parsed_args.command == "tui":
-        from python_hunter.interfaces.cli.commands.tui import run_tui_command
-
-        t_args = [parsed_args.target]
-        if getattr(parsed_args, "snapshot", False):
-            t_args.append("--snapshot")
-        return run_tui_command(t_args)
-
-    if parsed_args.command == "lsp":
-        from python_hunter.interfaces.cli.commands.lsp import run_lsp_command
-
-        l_args = []
-        if getattr(parsed_args, "tcp", ""):
-            l_args.extend(["--tcp", parsed_args.tcp])
-        if getattr(parsed_args, "log_file", ""):
-            l_args.extend(["--log-file", parsed_args.log_file])
-        return run_lsp_command(l_args)
-
-    if parsed_args.command == "diagnostics":
-        from python_hunter.interfaces.cli.commands.diagnostics import run_diagnostics_command
-
-        d_args = [
-            parsed_args.target,
-            "--format",
-            parsed_args.format,
-            "--fail-on",
-            parsed_args.fail_on,
-        ]
-        return run_diagnostics_command(d_args)
 
     if parsed_args.command == "taint":
         return run_taint_command(parsed_args)

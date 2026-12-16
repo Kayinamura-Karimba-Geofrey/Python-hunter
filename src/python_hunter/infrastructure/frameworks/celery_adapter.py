@@ -10,7 +10,6 @@ from python_hunter.domain.frameworks.adapter import BaseFrameworkAdapter
 from python_hunter.domain.frameworks.models import (
     FrameworkEvidence,
     FrameworkProfile,
-    FrameworkRoute,
     FrameworkType,
 )
 from python_hunter.domain.taint.models import TaintSinkCategory, TaintSourceCategory
@@ -58,9 +57,6 @@ class CeleryAdapter(BaseFrameworkAdapter):
                             )
                         )
         return entry_points
-
-    def discover_routes(self, documents: list[ASTDocument]) -> list[FrameworkRoute]:
-        return []
 
     def discover_sources(self, documents: list[ASTDocument]) -> dict[str, TaintSourceCategory]:
         # Task parameter inputs are registered as untrusted task sources

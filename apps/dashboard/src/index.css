@@ -6,7 +6,6 @@
   --bg-primary: #090d16;
   --bg-secondary: #111827;
   --bg-card: rgba(17, 24, 39, 0.75);
-  --bg-card-hover: rgba(31, 41, 55, 0.85);
   --bg-accent: #1f2937;
 
   --border-color: rgba(255, 255, 255, 0.08);
@@ -36,7 +35,6 @@
 
   --color-accent-teal: #14b8a6;
   --color-accent-indigo: #6366f1;
-  --color-accent-purple: #a855f7;
 
   --shadow-glow: 0 0 25px rgba(99, 102, 241, 0.15);
   --font-sans: 'Inter', system-ui, sans-serif;

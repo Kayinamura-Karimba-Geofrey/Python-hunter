@@ -109,7 +109,6 @@ class CLanguageAdapter(LanguageAdapter):
                             "file_path": file_path,
                             "line_number": idx,
                             "code_snippet": line.strip(),
-                            "code_snippet": line.strip(),
                             "cwe": "CWE-78",
                             "owasp": "A03:2021-Injection",
                             "remediation": "Use execve() with explicit argument arrays instead of invoking system shell.",

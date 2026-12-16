@@ -13,12 +13,15 @@ from python_hunter.interfaces.lsp.analyzer import LSPSecurityAnalyzer
 from python_hunter.interfaces.lsp.protocol import path_to_uri
 
 
-def run_diagnostics_command(args: list[str]) -> int:
-    """Execute python-hunter diagnostics command."""
-    parser = argparse.ArgumentParser(
-        prog="python-hunter diagnostics",
-        description="Emit security diagnostics in editor-friendly formats for VS Code, JetBrains, Vim, and CI.",
+def register_diagnostics_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the diagnostics command."""
+    parser = subparsers.add_parser(
+        "diagnostics", help="Emit security diagnostics in editor-friendly formats (gcc, lsp, codeclimate, rdjson)"
     )
+    _configure_parser(parser)
+
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "target",
         nargs="?",
@@ -38,7 +41,19 @@ def run_diagnostics_command(args: list[str]) -> int:
         help="Exit with failure status if findings meet or exceed this severity (default: high)",
     )
 
-    parsed = parser.parse_args(args)
+
+def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter diagnostics command."""
+    if isinstance(args, argparse.Namespace):
+        parsed = args
+    else:
+        parser = argparse.ArgumentParser(
+            prog="python-hunter diagnostics",
+            description="Emit security diagnostics in editor-friendly formats for VS Code, JetBrains, Vim, and CI.",
+        )
+        _configure_parser(parser)
+        parsed = parser.parse_args(args)
+
     analyzer = LSPSecurityAnalyzer()
 
     # Discover files to analyze

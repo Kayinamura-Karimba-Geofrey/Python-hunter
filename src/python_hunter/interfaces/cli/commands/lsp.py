@@ -7,12 +7,15 @@ import sys
 from python_hunter.interfaces.lsp.server import LSPServer
 
 
-def run_lsp_command(args: list[str]) -> int:
-    """Execute python-hunter lsp command."""
-    parser = argparse.ArgumentParser(
-        prog="python-hunter lsp",
-        description="Run Python Hunter Language Server Protocol (LSP 3.17) server for real-time IDE diagnostics.",
+def register_lsp_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the lsp command."""
+    parser = subparsers.add_parser(
+        "lsp", help="Run Language Server Protocol (LSP 3.17) server for real-time in-editor security diagnostics"
     )
+    _configure_parser(parser)
+
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--stdio",
         action="store_true",
@@ -32,7 +35,18 @@ def run_lsp_command(args: list[str]) -> int:
         help="Log server operations and JSON-RPC wire messages to the specified file",
     )
 
-    parsed = parser.parse_args(args)
+
+def run_lsp_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter lsp command."""
+    if isinstance(args, argparse.Namespace):
+        parsed = args
+    else:
+        parser = argparse.ArgumentParser(
+            prog="python-hunter lsp",
+            description="Run Python Hunter Language Server Protocol (LSP 3.17) server for real-time IDE diagnostics.",
+        )
+        _configure_parser(parser)
+        parsed = parser.parse_args(args)
 
     if parsed.log_file:
         logging.basicConfig(

@@ -3,7 +3,6 @@
 from typing import Any
 
 from python_hunter.domain.ast.models import ASTDocument
-from python_hunter.domain.callgraph.models import EntryPoint, EntryPointType
 from python_hunter.domain.common.enums import Category, Confidence, Severity
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.frameworks.adapter import BaseFrameworkAdapter
@@ -53,23 +52,6 @@ class FastAPIAdapter(BaseFrameworkAdapter):
                         )
                     )
         return evidences
-
-    def discover_entry_points(self, documents: list[ASTDocument]) -> list[EntryPoint]:
-        entry_points = []
-        routes = self.discover_routes(documents)
-        for r in routes:
-            entry_points.append(
-                EntryPoint(
-                    name=r.handler_name,
-                    qualified_name=r.handler_qualified_name,
-                    entry_type=EntryPointType.HTTP_ROUTE,
-                    file_path=r.file_path,
-                    location=r.location,
-                    route_path=r.path,
-                    http_method=r.http_method,
-                )
-            )
-        return entry_points
 
     def discover_routes(self, documents: list[ASTDocument]) -> list[FrameworkRoute]:
         routes = []

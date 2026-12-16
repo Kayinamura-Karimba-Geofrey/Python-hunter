@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 import hashlib
+from re import Pattern
 from typing import Any, Dict
 
 from python_hunter.domain.analysis.context import AnalysisContext
@@ -169,3 +170,22 @@ class SecretDetector(ABC):
     @abstractmethod
     def detect(self, content: str, file_path: str, context: AnalysisContext) -> list[SecretCandidate]:
         """Scan file content text for secret candidates."""
+
+    def _detect_assignments(
+        self, pattern: Pattern[str], content: str, file_path: str
+    ) -> list[SecretCandidate]:
+        """Read the assignment name and value captured by the detector's pattern."""
+        return [
+            SecretCandidate(
+                value=match.group(2),
+                file_path=file_path,
+                line=line_num,
+                column=match.start(2),
+                detector_id=self.id,
+                secret_type=self.secret_type,
+                context_key=match.group(1),
+                evidence_snippet=line.strip(),
+            )
+            for line_num, line in enumerate(content.splitlines(), start=1)
+            for match in pattern.finditer(line)
+        ]

@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from python_hunter.domain.ast.models import ASTDocument
-from python_hunter.domain.callgraph.models import EntryPoint
+from python_hunter.domain.callgraph.models import EntryPoint, EntryPointType
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.frameworks.models import (
     FrameworkEvidence,
@@ -27,13 +27,24 @@ class BaseFrameworkAdapter(ABC):
     def detect(self, documents: list[ASTDocument], dependencies: list[Any] | None = None) -> list[FrameworkEvidence]:
         """Detect evidence of framework presence in project AST documents."""
 
-    @abstractmethod
     def discover_entry_points(self, documents: list[ASTDocument]) -> list[EntryPoint]:
         """Discover framework routes or task entry points."""
+        return [
+            EntryPoint(
+                name=route.handler_name,
+                qualified_name=route.handler_qualified_name,
+                entry_type=EntryPointType.HTTP_ROUTE,
+                file_path=route.file_path,
+                location=route.location,
+                route_path=route.path,
+                http_method=route.http_method,
+            )
+            for route in self.discover_routes(documents)
+        ]
 
-    @abstractmethod
     def discover_routes(self, documents: list[ASTDocument]) -> list[FrameworkRoute]:
         """Discover framework HTTP routes and handlers."""
+        return []
 
     @abstractmethod
     def discover_sources(self, documents: list[ASTDocument]) -> dict[str, TaintSourceCategory]:

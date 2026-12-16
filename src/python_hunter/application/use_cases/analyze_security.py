@@ -143,13 +143,8 @@ class AnalyzeSecurityUseCase:
         risk_engine.score_findings(deduped_findings)
 
         # 3. Evaluate Security Policy & Gate
-        policy_engine = SecurityPolicyEngine.from_config_file(
-            f"{target_path}/pyh_policy.yml" if target_path.endswith("/") else f"{target_path}/pyh_policy.yml"
-        )
-
+        policy_engine = SecurityPolicyEngine.from_config_file(f"{target_path}/pyh_policy.yml")
         posture = risk_engine.calculate_posture(deduped_findings, attack_paths)
-        policy_passed, violations = policy_engine.evaluate(deduped_findings, posture.project_risk_score)
-        posture.policy_passed = policy_passed
-        posture.policy_violations = violations
+        policy_engine.evaluate(deduped_findings, posture.project_risk_score)
 
         return deduped_findings, ast_summary, rule_results

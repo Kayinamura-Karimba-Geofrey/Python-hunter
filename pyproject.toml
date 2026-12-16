@@ -40,9 +40,7 @@ dev = [
     "ruff>=0.6.0",
     "mypy>=1.9.0",
     "pytest>=8.1.0",
-    "pytest-asyncio>=0.23.0",
     "pytest-cov>=4.1.0",
-    "hypothesis>=6.99.0",
     "pre-commit>=3.6.2",
     "types-pyyaml>=6.0.12",
 ]
@@ -113,4 +111,3 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-ra -q --cov=python_hunter --cov-report=term-missing"
-asyncio_mode = "auto"

@@ -2,15 +2,19 @@
 
 import argparse
 import sys
+
 from python_hunter.application.use_cases.generate_sbom import GenerateSBOMUseCase
 
 
-def run_sbom_command(args: list[str]) -> int:
-    """Execute python-hunter sbom command."""
-    parser = argparse.ArgumentParser(
-        prog="python-hunter sbom",
-        description="Generate CycloneDX 1.5 or SPDX 2.3 Software Bill of Materials (SBOM).",
+def register_sbom_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the sbom command."""
+    parser = subparsers.add_parser(
+        "sbom", help="Generate CycloneDX 1.5 or SPDX 2.3 Software Bill of Materials (SBOM)"
     )
+    _configure_parser(parser)
+
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "target",
         nargs="?",
@@ -41,10 +45,21 @@ def run_sbom_command(args: list[str]) -> int:
         help="Embed vulnerability findings into CycloneDX SBOM document",
     )
 
-    try:
-        parsed_args = parser.parse_args(args)
-    except SystemExit as e:
-        return int(e.code) if isinstance(e.code, int) else 0
+
+def run_sbom_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter sbom command."""
+    if isinstance(args, argparse.Namespace):
+        parsed_args = args
+    else:
+        parser = argparse.ArgumentParser(
+            prog="python-hunter sbom",
+            description="Generate CycloneDX 1.5 or SPDX 2.3 Software Bill of Materials (SBOM).",
+        )
+        _configure_parser(parser)
+        try:
+            parsed_args = parser.parse_args(args)
+        except SystemExit as e:
+            return int(e.code) if isinstance(e.code, int) else 0
 
     try:
         use_case = GenerateSBOMUseCase()

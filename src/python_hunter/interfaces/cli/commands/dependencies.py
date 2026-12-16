@@ -1,21 +1,34 @@
 """CLI Command Handler for Dependency & Supply-Chain Analysis."""
 
+import argparse
 import json
+
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
 from python_hunter.domain.dependencies.models import DependencyInventory
 from python_hunter.domain.findings.finding import Finding
 
 
-def run_dependencies_command(args: list[str]) -> int:
-    """Execute python-hunter dependencies command."""
-    import argparse
+def register_dependencies_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the dependencies command."""
+    parser = subparsers.add_parser("dependencies", help="Analyze project dependencies and supply-chain security")
+    _configure_parser(parser)
 
-    parser = argparse.ArgumentParser(prog="python-hunter dependencies", description="Analyze project dependencies and supply-chain security.")
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("target", nargs="?", default=".", help="Target project path or manifest file")
     parser.add_argument("--tree", action="store_true", help="Display ascii dependency tree")
     parser.add_argument("--format", choices=["text", "json"], default="text", help="Output format (text, json)")
 
-    parsed_args = parser.parse_args(args)
+
+def run_dependencies_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter dependencies command."""
+    if isinstance(args, argparse.Namespace):
+        parsed_args = args
+    else:
+        parser = argparse.ArgumentParser(prog="python-hunter dependencies", description="Analyze project dependencies and supply-chain security.")
+        _configure_parser(parser)
+        parsed_args = parser.parse_args(args)
+
     use_case = AnalyzeDependenciesUseCase()
     result = use_case.execute(parsed_args.target)
 

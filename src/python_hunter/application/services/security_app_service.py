@@ -8,17 +8,9 @@ from python_hunter import __version__
 from python_hunter.application.orchestrator.scan_orchestrator import ScanOrchestrator
 from python_hunter.application.services import workspace_scans
 from python_hunter.application.services.scan_queries import ScanQueryService, build_scan_record
-
-# Step 45: Advanced AI Security Intelligence & Autonomous Security Analysis
-from python_hunter.domain.ai import (
-    AISecurityIntelligenceEngine,
-)
 from python_hunter.domain.common.enums import (
     VerificationMode,
 )
-
-# Step 46: Enterprise Compliance, Governance & Security Assurance
-from python_hunter.domain.compliance import ComplianceEngine as EnterpriseComplianceEngine
 from python_hunter.domain.correlation.attack_path_engine import WhatIfAnalyzer
 from python_hunter.domain.dependencies.polyglot_dependency_adapter import PolyglotDependencyAdapter
 from python_hunter.domain.frameworks.framework_registry import FrameworkRegistry
@@ -41,19 +33,15 @@ from python_hunter.domain.governance.rbac import (
     RBACEngine,
     Team,
 )
-
-# Step 42: Enterprise Multi-Tenancy & Governance
 from python_hunter.domain.governance.tenant import (
     Organization,
     Project,
 )
 from python_hunter.domain.graph.engine import SecurityKnowledgeGraphEngine
-from python_hunter.domain.history.history_engine import SecurityHistoryStore, SnapshotComparator
+from python_hunter.domain.history.history_engine import SnapshotComparator
 from python_hunter.domain.integrations.engine import (
     IntegrationEngine,
 )
-
-# Step 43: Enterprise Integrations & Security Ecosystem
 from python_hunter.domain.integrations.models import (
     Integration,
     IntegrationProviderType,
@@ -63,22 +51,15 @@ from python_hunter.domain.intelligence.engine import SecurityIntelligenceEngine
 from python_hunter.domain.intelligence.posture import SecurityPostureTracker
 from python_hunter.domain.intelligence.remediation import RemediationQueueManager
 from python_hunter.domain.intelligence.source import IntelligenceSourceRegistry
-
-# Step 47: Advanced Multi-Language Security Analysis Platform
-from python_hunter.domain.language import PolyglotSecurityAnalysisEngine
-from python_hunter.domain.language.analyzer import AnalyzerRegistry
 from python_hunter.domain.language.detector import LanguageDetector
 from python_hunter.domain.language.models import Language
 from python_hunter.domain.language.registry import LanguageRegistry
 from python_hunter.domain.operations.alerts import AlertEngine
-
-# Step 41: Autonomous Security Operations
 from python_hunter.domain.operations.events import (
     SecurityEventBus,
 )
 from python_hunter.domain.operations.health import SecurityPlatformHealth
 from python_hunter.domain.operations.incidents import IncidentCorrelationEngine
-from python_hunter.domain.operations.incremental import ChangeImpactEngine, SecurityDriftEngine
 from python_hunter.domain.operations.notifications import (
     MockSlackNotificationProvider,
     NotificationRegistry,
@@ -89,10 +70,6 @@ from python_hunter.domain.operations.queue import (
 )
 from python_hunter.domain.operations.scheduler import SecurityScheduler
 from python_hunter.domain.policy.policy_evaluator import PolicyEngine
-from python_hunter.domain.rules.polyglot_rule_registry import PolyglotRuleRegistry
-
-# Step 48: Threat Intelligence & Security Research Platform
-from python_hunter.domain.threat_intel import ThreatIntelligenceEngine
 from python_hunter.domain.verification.engine import VerificationEngine
 from python_hunter.domain.verification.models import VerificationAuthorization, VerificationResult
 from python_hunter.infrastructure.governance.configuration import ConfigurationManager
@@ -101,23 +78,14 @@ from python_hunter.infrastructure.intelligence.db import (
     LocalIntelligenceDatabase,
     OSVIntelligenceSource,
 )
-from python_hunter.infrastructure.operations.webhooks import AuditLogger, GitHubWebhookValidator
+from python_hunter.infrastructure.operations.webhooks import GitHubWebhookValidator
 from python_hunter.infrastructure.scaling.bulkhead import BulkheadManager
-from python_hunter.infrastructure.scaling.distributed_queue import (
-    PriorityJobQueue,
-)
-from python_hunter.infrastructure.scaling.locks import LockManager
-
-# Step 44: Distributed Architecture, Scalability & Production Hardening
 from python_hunter.infrastructure.scaling.quotas import QuotaManager
 from python_hunter.infrastructure.scaling.sandboxing import ScannerSandbox
 from python_hunter.infrastructure.storage.cache import CacheAbstraction
 from python_hunter.infrastructure.storage.object_storage import LocalObjectStorage
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
-from python_hunter.infrastructure.storage.search import ScalableSearchEngine
 from python_hunter.infrastructure.telemetry.health import DependencyHealthStatus
-from python_hunter.infrastructure.telemetry.logging import StructuredLogger
-from python_hunter.infrastructure.telemetry.metrics import MetricsCollector
 
 
 class SecurityApplicationService:
@@ -127,7 +95,6 @@ class SecurityApplicationService:
         self.policy_engine = PolicyEngine()
         self.store = store or ScanResultStore()
         self.queries = ScanQueryService(self.store, self.policy_engine)
-        self.history_store = SecurityHistoryStore()
         self.comparator = SnapshotComparator()
         self.github_app = GitHubAppIntegration()
         self.webhook_handler = GitHubWebhookHandler()
@@ -138,13 +105,11 @@ class SecurityApplicationService:
         self.language_registry = LanguageRegistry()
         self.language_detector = LanguageDetector()
         self.framework_registry = FrameworkRegistry()
-        self.rule_registry = PolyglotRuleRegistry()
         self.dependency_adapter = PolyglotDependencyAdapter()
         self.graph_engine = SecurityKnowledgeGraphEngine()
         self.verification_engine = VerificationEngine()
         self._authorizations: list[VerificationAuthorization] = []
 
-        # Step 40: Security Intelligence Engine
         self.intel_registry = IntelligenceSourceRegistry()
         self.intel_registry.register(OSVIntelligenceSource())
         self.intel_engine = SecurityIntelligenceEngine(registry=self.intel_registry)
@@ -155,8 +120,6 @@ class SecurityApplicationService:
         self.event_bus = SecurityEventBus()
         self.job_queue = SecurityJobQueue()
         self.worker = SecurityWorker(self.job_queue)
-        self.impact_engine = ChangeImpactEngine()
-        self.drift_engine = SecurityDriftEngine()
         self.alert_engine = AlertEngine()
         self.notification_registry = NotificationRegistry()
         self.notification_registry.register(MockSlackNotificationProvider())
@@ -164,9 +127,7 @@ class SecurityApplicationService:
         self.scheduler = SecurityScheduler()
         self.health_monitor = SecurityPlatformHealth()
         self.webhook_validator = GitHubWebhookValidator()
-        self.audit_logger = AuditLogger()
 
-        # Step 42: Enterprise Multi-Tenancy & Governance
         self.rbac_engine = RBACEngine()
         self.governance_engine = GovernanceEngine()
         self.compliance_engine = ComplianceEngine()
@@ -194,7 +155,6 @@ class SecurityApplicationService:
             )
         }
 
-        # Step 43: Enterprise Integrations & Security Ecosystem
         self.integration_engine = IntegrationEngine()
         default_github_integration = Integration(
             integration_id="int-github-default",
@@ -205,37 +165,15 @@ class SecurityApplicationService:
         )
         self.integration_engine.register_integration(default_github_integration)
 
-        # Step 44: Distributed Architecture, Scalability & Hardening
         self.quota_manager = QuotaManager()
-        self.priority_queue = PriorityJobQueue()
-        self.lock_manager = LockManager()
         self.bulkhead_manager = BulkheadManager()
         self.sandbox = ScannerSandbox()
         self.cache = CacheAbstraction()
         self.object_storage = LocalObjectStorage()
-        self.search_engine = ScalableSearchEngine()
 
-        # Step 45: AI Security Intelligence Engine
-        self.ai_engine = AISecurityIntelligenceEngine()
-
-        # Step 46: Enterprise Compliance & Governance Engine
-        self.enterprise_compliance_engine = EnterpriseComplianceEngine()
-
-        # Step 47: Polyglot Security Analysis Engine
-        self.polyglot_engine = PolyglotSecurityAnalysisEngine()
-
-        # Step 48: Threat Intelligence Engine
-        self.threat_intel_engine = ThreatIntelligenceEngine()
-
-
-
-
-        self.structured_logger = StructuredLogger()
-        self.metrics_collector = MetricsCollector()
         self.dependency_health = DependencyHealthStatus()
         self.feature_flags = FeatureFlagService()
         self.config_manager = ConfigurationManager()
-        self.analyzer_registry = AnalyzerRegistry()
 
     def authorize_verification_target(
         self, target: str, authorized_by: str = "security_operator", valid_minutes: int = 60

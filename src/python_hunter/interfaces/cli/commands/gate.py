@@ -26,7 +26,7 @@ def run_gate_command(args: argparse.Namespace) -> int:
         return 2
 
     policy_engine = SecurityPolicyEngine.from_config_file(
-        f"{args.target}/pyh_policy.yml" if args.target.endswith("/") else f"{args.target}/pyh_policy.yml"
+        f"{args.target}/pyh_policy.yml"
     )
 
     correlator = FindingCorrelator()

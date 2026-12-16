@@ -6,12 +6,15 @@ import sys
 from python_hunter.application.use_cases.generate_report import GenerateReportUseCase
 
 
-def run_report_command(args: list[str]) -> int:
-    """Execute python-hunter report command."""
-    parser = argparse.ArgumentParser(
-        prog="python-hunter report",
-        description="Generate executive, compliance, and developer security reports in HTML, Markdown, or JSON.",
+def register_report_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the report command."""
+    parser = subparsers.add_parser(
+        "report", help="Generate executive, compliance, and developer security reports"
     )
+    _configure_parser(parser)
+
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "target",
         nargs="?",
@@ -53,10 +56,21 @@ def run_report_command(args: list[str]) -> int:
         help="Custom report title",
     )
 
-    try:
-        parsed_args = parser.parse_args(args)
-    except SystemExit as e:
-        return int(e.code) if isinstance(e.code, int) else 0
+
+def run_report_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter report command."""
+    if isinstance(args, argparse.Namespace):
+        parsed_args = args
+    else:
+        parser = argparse.ArgumentParser(
+            prog="python-hunter report",
+            description="Generate executive, compliance, and developer security reports in HTML, Markdown, or JSON.",
+        )
+        _configure_parser(parser)
+        try:
+            parsed_args = parser.parse_args(args)
+        except SystemExit as e:
+            return int(e.code) if isinstance(e.code, int) else 0
 
     try:
         use_case = GenerateReportUseCase()

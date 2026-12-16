@@ -7,12 +7,15 @@ import sys
 from python_hunter.application.use_cases.fix_dependencies import FixDependenciesUseCase
 
 
-def run_fix_command(args: list[str]) -> int:
-    """Execute python-hunter fix command."""
-    parser = argparse.ArgumentParser(
-        prog="python-hunter fix",
-        description="Automatically update vulnerable, unpinned, and policy-violating dependency versions.",
+def register_fix_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the fix command."""
+    parser = subparsers.add_parser(
+        "fix", help="Automatically bump and pin vulnerable or unconstrained dependencies"
     )
+    _configure_parser(parser)
+
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "target",
         nargs="?",
@@ -51,10 +54,21 @@ def run_fix_command(args: list[str]) -> int:
         help="Output display format (default: terminal)",
     )
 
-    try:
-        parsed_args = parser.parse_args(args)
-    except SystemExit as e:
-        return int(e.code) if isinstance(e.code, int) else 0
+
+def run_fix_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter fix command."""
+    if isinstance(args, argparse.Namespace):
+        parsed_args = args
+    else:
+        parser = argparse.ArgumentParser(
+            prog="python-hunter fix",
+            description="Automatically update vulnerable, unpinned, and policy-violating dependency versions.",
+        )
+        _configure_parser(parser)
+        try:
+            parsed_args = parser.parse_args(args)
+        except SystemExit as e:
+            return int(e.code) if isinstance(e.code, int) else 0
 
     try:
         use_case = FixDependenciesUseCase()

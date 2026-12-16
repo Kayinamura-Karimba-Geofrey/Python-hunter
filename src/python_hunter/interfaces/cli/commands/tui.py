@@ -3,15 +3,16 @@
 import argparse
 import sys
 
-from python_hunter.presentation.tui import SecurityTUI
 
-
-def run_tui_command(args: list[str]) -> int:
-    """Execute python-hunter tui command."""
-    parser = argparse.ArgumentParser(
-        prog="python-hunter tui",
-        description="Launch interactive terminal dashboard to inspect findings and attack paths.",
+def register_tui_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the tui command."""
+    parser = subparsers.add_parser(
+        "tui", help="Launch interactive terminal dashboard to inspect findings and attack paths"
     )
+    _configure_parser(parser)
+
+
+def _configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "target",
         nargs="?",
@@ -24,10 +25,23 @@ def run_tui_command(args: list[str]) -> int:
         help="Print terminal dashboard snapshot and exit without launching curses UI",
     )
 
-    try:
-        parsed_args = parser.parse_args(args)
-    except SystemExit as e:
-        return int(e.code) if isinstance(e.code, int) else 0
+
+def run_tui_command(args: list[str] | argparse.Namespace) -> int:
+    """Execute python-hunter tui command."""
+    if isinstance(args, argparse.Namespace):
+        parsed_args = args
+    else:
+        parser = argparse.ArgumentParser(
+            prog="python-hunter tui",
+            description="Launch interactive terminal dashboard to inspect findings and attack paths.",
+        )
+        _configure_parser(parser)
+        try:
+            parsed_args = parser.parse_args(args)
+        except SystemExit as e:
+            return int(e.code) if isinstance(e.code, int) else 0
+
+    from python_hunter.presentation.tui import SecurityTUI
 
     try:
         tui = SecurityTUI(target_path=parsed_args.target)
