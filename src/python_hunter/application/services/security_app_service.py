@@ -373,16 +373,18 @@ class SecurityApplicationService:
 
         record = build_scan_record(scan_id, target_path, profile, scan_result, gate_result, created_at)
         self.store.save_scan(record)
-        self.store.append_audit("SCAN_EXECUTED", actor, target_path, "SUCCESS")
+        self.store.append_audit(
+            "SCAN_EXECUTED", actor, target_path, "FAILURE" if scan_result.failed_checks else "SUCCESS"
+        )
 
         return {
             "scan_id": scan_id,
             "target": target_path,
             "findings_count": record["findings_count"],
             "risk_score": risk_score,
-            "gate_status": gate_result.status.value,
-            "violations": gate_result.violations,
-            "exit_code": gate_result.exit_code,
+            "gate_status": record["gate_status"],
+            "violations": record["violations"],
+            "exit_code": record["exit_code"],
         }
 
     def list_github_installations(self) -> list[dict[str, Any]]:

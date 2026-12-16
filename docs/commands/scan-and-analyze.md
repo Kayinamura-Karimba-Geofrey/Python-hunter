@@ -38,6 +38,11 @@ python-hunter scan [TARGET] [OPTIONS]
 | `--timeout` | Integer (seconds) | `None` | Total wall-clock timeout for remote Git clone operations. |
 | `--idle-timeout` | Integer (seconds) | `45` | Abort stalled Git clones if no data is received within this window. |
 
+JSON output and saved scan records include `check_statuses` with the outcome of each check.
+`completed` means the check returned, `skipped` means it was disabled, and `failed` means
+the check raised an error and the scan continued. Partial scans retain available
+findings, exit with code `5`, and fail the gate in saved records.
+
 ### Practical Examples
 
 #### 1. Local Workspace Scan
@@ -117,6 +122,7 @@ Python Hunter integrates an automated policy engine to govern build and deployme
 | `0` | **Success / Pass**: No findings matched or exceeded the `--fail-on` threshold. |
 | `1` | **Security Failure**: One or more findings met or exceeded the threshold (e.g., HIGH or CRITICAL findings detected). |
 | `2` | **Runtime / Configuration Error**: Invalid arguments, corrupted repository target, or unrecoverable scanner crash. |
+| `5` | **Incomplete Scan**: A check failed and the scan returned partial results. |
 
 ### Threshold Configuration
 ```bash

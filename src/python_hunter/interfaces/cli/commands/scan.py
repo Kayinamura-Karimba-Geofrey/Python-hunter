@@ -106,6 +106,6 @@ def _record_scan(target: str, res: ScanResult, created_at: str) -> None:
         store = ScanResultStore()
         record = build_scan_record(str(uuid.uuid4()), target, "strict", res, gate, created_at)
         store.save_scan(record)
-        store.append_audit("SCAN_EXECUTED", "cli", target, "SUCCESS")
+        store.append_audit("SCAN_EXECUTED", "cli", target, "FAILURE" if res.failed_checks else "SUCCESS")
     except Exception as e:
         sys.stderr.write(f"Warning: scan completed but could not be recorded: {e}\n")

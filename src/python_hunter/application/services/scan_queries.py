@@ -10,7 +10,7 @@ import os
 from itertools import pairwise
 from typing import Any
 
-from python_hunter.application.orchestrator.scan_context import ScanResult
+from python_hunter.application.orchestrator.scan_context import ExitCode, ScanResult
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.policy.policy_evaluator import PolicyEngine
 from python_hunter.domain.policy.policy_models import PolicyAction
@@ -188,6 +188,10 @@ def build_scan_record(
     findings = [finding_to_dict(f) for f in result.findings]
     counts = severity_counts(findings)
     ci = result.context.ci_metadata if result.context else {}
+    failed_checks = result.failed_checks
+    violations = list(gate.violations)
+    if failed_checks:
+        violations.append(f"Incomplete scan. Failed checks: {', '.join(failed_checks)}")
     return {
         "scan_id": scan_id,
         "target": target,
@@ -198,13 +202,14 @@ def build_scan_record(
         "commit": (ci or {}).get("sha", ""),
         "findings": findings,
         "findings_count": len(findings),
+        "check_statuses": result.check_statuses,
         "counts_by_severity": counts,
         "security_score": security_score(counts),
         "risk_level": risk_level(counts),
         "risk_score": float(result.project_risk.overall_score) if result.project_risk else 0.0,
-        "gate_status": gate.status.value,
-        "violations": list(gate.violations),
-        "exit_code": gate.exit_code,
+        "gate_status": PolicyAction.FAIL.value if failed_checks else gate.status.value,
+        "violations": violations,
+        "exit_code": ExitCode.INTERNAL_ERROR if failed_checks else gate.exit_code,
         "attack_paths": [_attack_path_to_dict(p, result.graph) for p in result.attack_paths],
     }
 

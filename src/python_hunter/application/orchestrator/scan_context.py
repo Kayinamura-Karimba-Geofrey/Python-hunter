@@ -4,7 +4,7 @@ import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import Enum
+from enum import Enum, IntEnum, StrEnum
 from typing import Any
 
 from python_hunter.domain.findings.finding import Finding
@@ -20,6 +20,25 @@ class ExecutionStatus(str, Enum):
     ANALYSIS_FAILED = "ANALYSIS_FAILED"
     CONFIGURATION_FAILED = "CONFIGURATION_FAILED"
     INFRASTRUCTURE_FAILED = "INFRASTRUCTURE_FAILED"
+
+
+class ExitCode(IntEnum):
+    """Exit codes used by the scan pipeline and its callers."""
+
+    SUCCESS = 0
+    POLICY_VIOLATION = 1
+    USAGE_ERROR = 2
+    TARGET_REPO_ERROR = 3
+    CONFIG_ERROR = 4
+    INTERNAL_ERROR = 5
+
+
+class CheckStatus(StrEnum):
+    """Execution outcome of an individual scan check."""
+
+    COMPLETED = "completed"
+    SKIPPED = "skipped"
+    FAILED = "failed"
 
 
 @dataclass
@@ -55,3 +74,8 @@ class ScanResult:
     project_risk: WholeProjectRisk | None = None
     exit_code: int = 0
     execution_status: ExecutionStatus = ExecutionStatus.PASSED
+    check_statuses: dict[str, CheckStatus] = field(default_factory=dict)
+
+    @property
+    def failed_checks(self) -> list[str]:
+        return [name for name, status in self.check_statuses.items() if status == CheckStatus.FAILED]

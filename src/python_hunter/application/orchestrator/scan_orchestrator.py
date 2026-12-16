@@ -1,14 +1,21 @@
 """Scan Orchestrator implementation for Python Hunter."""
 
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
+from python_hunter.application.orchestrator.scan_context import (
+    CheckStatus,
+    ExecutionStatus,
+    ExitCode,
+    ScanContext,
+    ScanResult,
+)
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
 from python_hunter.application.use_cases.analyze_exploitability import AnalyzeExploitabilityUseCase
 from python_hunter.application.use_cases.analyze_knowledge_graph import AnalyzeKnowledgeGraphUseCase
 from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
 from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
-from python_hunter.application.orchestrator.scan_context import ScanContext, ScanResult
 from python_hunter.domain.dependencies.npm_supply_chain import NPMSupplyChainAnalyzer
 from python_hunter.domain.dependencies.pypi_supply_chain import PyPISupplyChainAnalyzer
 from python_hunter.domain.discovery.language_detector import LanguageDetector
@@ -79,10 +86,18 @@ class ScanOrchestrator:
             pypi_findings = self.pypi_supply_chain.analyze_workspace(local_path)
 
             # 4. Scan Secrets
-            secret_findings = self._scan_secrets(local_path, options)
+            secrets_status, secret_findings = self._run_optional_check(
+                self.secrets_use_case.execute, local_path, enabled=not options.get("no_secrets", False)
+            )
 
             # 5. Scan SCA Dependencies & Vulnerabilities
-            sca_findings = self._scan_dependencies(local_path, options)
+            sca_enabled = not (options.get("no_dependencies", False) or options.get("no_sca", False))
+            dependencies_status, dependency_findings = self._run_optional_check(
+                self.dependencies_use_case.execute, local_path, enabled=sca_enabled
+            )
+            vulnerabilities_status, vulnerability_findings = self._run_optional_check(
+                self.vulnerabilities_use_case.execute, local_path, enabled=sca_enabled
+            )
 
             # Aggregate all multi-domain findings
             raw_findings = (
@@ -90,7 +105,8 @@ class ScanOrchestrator:
                 + npm_findings
                 + pypi_findings
                 + secret_findings
-                + sca_findings
+                + dependency_findings
+                + vulnerability_findings
             )
             all_findings = self._deduplicate_findings(raw_findings)
 
@@ -110,45 +126,46 @@ class ScanOrchestrator:
 
             context.end_time = datetime.now(timezone.utc).isoformat()
             has_violations = any(f.severity.value in ("CRITICAL", "HIGH") for f in all_findings)
-            return ScanResult(
+            result = ScanResult(
                 context=context,
                 findings=all_findings,
                 graph=graph,
                 attack_paths=attack_paths,
                 project_risk=project_risk,
-                exit_code=1 if has_violations else 0,
+                exit_code=ExitCode.POLICY_VIOLATION if has_violations else ExitCode.SUCCESS,
+                check_statuses={
+                    "malware": CheckStatus.COMPLETED,
+                    "npm_supply_chain": CheckStatus.COMPLETED,
+                    "pypi_supply_chain": CheckStatus.COMPLETED,
+                    "secrets": secrets_status,
+                    "dependencies": dependencies_status,
+                    "vulnerabilities": vulnerabilities_status,
+                    "knowledge_graph": CheckStatus.COMPLETED,
+                },
             )
+            if result.failed_checks:
+                result.execution_status = ExecutionStatus.ANALYSIS_FAILED
+                result.exit_code = ExitCode.INTERNAL_ERROR
+            return result
         finally:
             self.repo_manager.cleanup()
 
-    def _scan_secrets(self, local_path: str, options: dict[str, Any]) -> list[Finding]:
-        """Executes secret scanning unless explicitly disabled."""
-        if options.get("no_secrets", False):
-            return []
+    @staticmethod
+    def _run_optional_check(
+        execute: Callable[[str], Mapping[str, object]],
+        local_path: str,
+        *,
+        enabled: bool,
+    ) -> tuple[CheckStatus, list[Finding]]:
+        """Run a check whose failure allows the remaining checks to continue."""
+        if not enabled:
+            return CheckStatus.SKIPPED, []
         try:
-            res = self.secrets_use_case.execute(local_path)
-            return res.get("findings", [])
+            result = execute(local_path)
+            findings = list(cast(Iterable[Finding], result.get("findings", [])))
         except Exception:
-            return []
-
-    def _scan_dependencies(self, local_path: str, options: dict[str, Any]) -> list[Finding]:
-        """Executes SCA dependency policy evaluation and vulnerability matching."""
-        if options.get("no_dependencies", False) or options.get("no_sca", False):
-            return []
-        findings: list[Finding] = []
-        try:
-            dep_res = self.dependencies_use_case.execute(local_path)
-            findings.extend(dep_res.get("findings", []))
-        except Exception:
-            pass
-
-        try:
-            vuln_res = self.vulnerabilities_use_case.execute(local_path)
-            findings.extend(vuln_res.get("findings", []))
-        except Exception:
-            pass
-
-        return findings
+            return CheckStatus.FAILED, []
+        return CheckStatus.COMPLETED, findings
 
     @staticmethod
     def _deduplicate_findings(findings: list[Finding]) -> list[Finding]:

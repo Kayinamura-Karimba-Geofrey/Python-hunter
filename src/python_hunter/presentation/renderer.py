@@ -87,7 +87,10 @@ class TerminalRenderer(OutputRenderer):
                 lines.append(" .gitignore Rules Restored:   YES")
             lines.append("──────────────────────────────────────────────")
 
-        if result.exit_code != 0:
+        failed_checks = result.failed_checks
+        if failed_checks:
+            lines.append(f" Result:       [!] INCOMPLETE SCAN. Failed checks: {', '.join(failed_checks)}")
+        elif result.exit_code != 0:
             lines.append(" Result:       [!] SECURITY POLICY VIOLATION FAILED")
         else:
             lines.append(" Result:       [✓] SECURITY SCAN PASSED")
@@ -118,6 +121,7 @@ class JsonRenderer(OutputRenderer):
             "risk_score": result.project_risk.overall_score if result.project_risk else 0.0,
             "attack_paths_count": len(result.attack_paths),
             "findings_count": len(result.findings),
+            "check_statuses": result.check_statuses,
             "findings": [
                 {
                     "rule_id": f.rule_id,

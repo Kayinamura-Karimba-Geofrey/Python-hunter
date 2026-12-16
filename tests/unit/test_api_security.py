@@ -3,6 +3,7 @@
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,8 @@ from python_hunter.application.api.security import (
     verify_password,
 )
 from python_hunter.application.services.security_app_service import SecurityApplicationService
+from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.domain.policy.policy_evaluator import PolicyEngine
 from python_hunter.infrastructure.config.settings import Settings
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
 
@@ -123,11 +126,42 @@ def test_scan_runs_in_background_and_is_recorded(workspace: Path) -> None:
         time.sleep(0.1)
     assert record["status"] == "COMPLETED"
     assert record["target"] == str((workspace / "project").resolve())
+    assert record["check_statuses"]["vulnerabilities"] == "completed"
 
     repos = client.get("/api/v1/repositories", headers=headers).json()
     assert [r["url_or_path"] for r in repos] == [record["target"]]
     audit = client.get("/api/v1/audit", headers=headers).json()
     assert any(a["event"] == "SCAN_EXECUTED" for a in audit)
+
+
+def test_scan_with_a_failed_check_returns_partial_record(workspace: Path) -> None:
+    with (
+        patch.object(AnalyzeVulnerabilitiesUseCase, "execute", side_effect=RuntimeError("internal details")),
+        patch.object(PolicyEngine, "STRICT_PROFILE", []),
+        _client(workspace) as client,
+    ):
+        headers = {"Authorization": f"Bearer {_token(client)}"}
+        response = client.post("/api/v1/scans", json={"target_path": "project"}, headers=headers)
+        assert response.status_code == 202
+        scan_id = response.json()["scan_id"]
+
+        record = {}
+        for _ in range(300):
+            response = client.get(f"/api/v1/scans/{scan_id}", headers=headers)
+            assert response.status_code == 200
+            record = response.json()
+            if record["status"] in ("COMPLETED", "FAILED"):
+                break
+            time.sleep(0.1)
+
+        assert record["status"] == "COMPLETED"
+        assert record["check_statuses"]["vulnerabilities"] == "failed"
+        assert record["check_statuses"]["dependencies"] == "completed"
+        assert record["findings"] == []
+        assert record["exit_code"] == 5
+        assert record["gate_status"] == "FAIL"
+        assert record["violations"] == ["Incomplete scan. Failed checks: vulnerabilities"]
+        assert "internal details" not in response.text
 
 
 def test_cors_allows_only_configured_origins(workspace: Path) -> None:

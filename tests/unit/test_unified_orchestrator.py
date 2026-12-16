@@ -4,9 +4,17 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 from python_hunter.application.orchestrator.scan_orchestrator import ScanOrchestrator
+from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
 from python_hunter.infrastructure.reporting.sarif_exporter import SARIFExporter
+from python_hunter.infrastructure.storage.scan_store import ScanResultStore
+from python_hunter.interfaces.cli.main import run_cli
 
 
 class TestUnifiedScanOrchestrator(unittest.TestCase):
@@ -27,6 +35,7 @@ class TestUnifiedScanOrchestrator(unittest.TestCase):
             rule_ids = [f.rule_id for f in result.findings]
             # Verify secret leak detector found credential
             self.assertTrue(any("SECRET" in rid for rid in rule_ids))
+            self.assertEqual(result.check_statuses["secrets"], "completed")
 
     def test_orchestrator_respects_no_secrets_flag(self) -> None:
         """Verify --no-secrets option disables secret scanning."""
@@ -60,6 +69,8 @@ class TestUnifiedScanOrchestrator(unittest.TestCase):
             result = self.orchestrator.run_scan(tmp_dir, options={"no_dependencies": True})
             rule_ids = [f.rule_id for f in result.findings]
             self.assertFalse(any(rid.startswith("PYH-DEP-") for rid in rule_ids))
+            self.assertEqual(result.check_statuses["dependencies"], "skipped")
+            self.assertEqual(result.check_statuses["vulnerabilities"], "skipped")
 
     def test_unified_sarif_export_contains_multi_domain_findings(self) -> None:
         """Verify SARIF 2.1.0 export contains unified findings from multiple domains."""
@@ -88,6 +99,50 @@ class TestUnifiedScanOrchestrator(unittest.TestCase):
                 if "properties" in r and "category" in r["properties"]
             ]
             self.assertIn("MALWARE_RISK", categories)
+
+
+def test_scan_json_and_history_include_individual_check_outcomes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "requirements.txt").write_text("flask>=2.0.0\n", encoding="utf-8")
+    monkeypatch.setenv("PYH_DATA_DIR", str(tmp_path / "history"))
+
+    args = ["scan", str(workspace), "--format", "json", "--no-secrets", "--fail-on", "critical"]
+    with patch.object(
+        AnalyzeVulnerabilitiesUseCase, "execute", side_effect=RuntimeError("internal details")
+    ):
+        assert run_cli(args) == 5
+
+    output = capsys.readouterr()
+    report = json.loads(output.out)
+    assert report["exit_code"] == 5
+    assert "internal details" not in output.out + output.err
+    assert report["check_statuses"] == {
+        "malware": "completed",
+        "npm_supply_chain": "completed",
+        "pypi_supply_chain": "completed",
+        "secrets": "skipped",
+        "dependencies": "completed",
+        "vulnerabilities": "failed",
+        "knowledge_graph": "completed",
+    }
+    assert any(finding["rule_id"].startswith("PYH-DEP-") for finding in report["findings"])
+    record = ScanResultStore().latest_scan(target=str(workspace))
+    assert record is not None
+    assert record["check_statuses"] == report["check_statuses"]
+    assert record["exit_code"] == report["exit_code"]
+    assert record["gate_status"] == "FAIL"
+
+
+def test_scan_terminal_flags_partial_results(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with patch.object(AnalyzeSecretsUseCase, "execute", side_effect=RuntimeError):
+        assert run_cli(["scan", str(tmp_path), "--no-record"]) == 5
+
+    output = capsys.readouterr().out
+    assert "INCOMPLETE SCAN. Failed checks: secrets" in output
+    assert "SECURITY POLICY VIOLATION FAILED" not in output
 
 
 if __name__ == "__main__":
