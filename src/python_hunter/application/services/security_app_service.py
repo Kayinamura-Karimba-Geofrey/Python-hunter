@@ -124,7 +124,6 @@ class SecurityApplicationService:
     """Unified application service wrapping scanning, policy evaluation, multi-language engine, intelligence platform, continuous operations, enterprise governance, enterprise integrations, and distributed production hardening."""
 
     def __init__(self, store: ScanResultStore | None = None) -> None:
-        self.orchestrator = ScanOrchestrator()
         self.policy_engine = PolicyEngine()
         self.store = store or ScanResultStore()
         self.queries = ScanQueryService(self.store, self.policy_engine)
@@ -367,7 +366,8 @@ class SecurityApplicationService:
         """Run a full scan, persist its record, and return a summary."""
         scan_id = scan_id or str(uuid.uuid4())
         created_at = datetime.now(UTC).isoformat()
-        scan_result = self.orchestrator.run_scan(target_path)
+        # Each job owns the orchestrator and the temporary checkout it cleans up.
+        scan_result = ScanOrchestrator().run_scan(target_path)
         risk_score = float(scan_result.project_risk.overall_score) if scan_result.project_risk else 0.0
         gate_result = self.policy_engine.evaluate_gate(scan_result.findings, risk_score=risk_score, profile=profile)
 
