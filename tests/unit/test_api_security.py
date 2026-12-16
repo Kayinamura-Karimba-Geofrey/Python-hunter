@@ -1,5 +1,6 @@
 """Tests for REST API authentication, CORS, scan-target policy, and background scan jobs."""
 
+import json
 import tempfile
 import time
 from pathlib import Path
@@ -18,11 +19,13 @@ from python_hunter.application.api.security import (
     verify_password,
 )
 from python_hunter.application.services.security_app_service import SecurityApplicationService
+from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
 from python_hunter.application.use_cases.analyze_vulnerabilities import (
     AnalyzeVulnerabilitiesUseCase,
 )
 from python_hunter.infrastructure.config.settings import Settings
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
+from python_hunter.interfaces.cli.main import run_cli
 
 PASSWORD = "correct horse battery staple"
 PASSWORD_HASH = hash_password(PASSWORD, iterations=1_000)
@@ -217,6 +220,102 @@ def test_scan_results_keep_project_identity_when_newer_job_fails(workspace: Path
         detail_path = f"/api/v1/findings/{finding['id']}"
         assert client.get(detail_path, params={"scan_id": dependency_scan}, headers=headers).status_code == 200
         assert client.get(detail_path, params={"scan_id": clean_scan}, headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize(("scenario", "expected_exit"), [("clean", 0), ("blocked", 1), ("partial", 5)])
+def test_scan_contract_across_cli_ci_and_api(
+    scenario: str,
+    expected_exit: int,
+    workspace: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project = workspace / "project"
+    if scenario != "clean":
+        (project / "config.py").write_text(
+            'AWS_SECRET_KEY = "AKIA1234567890ABCDEF1234567890ABCDEF"\n', encoding="utf-8"
+        )
+    if scenario == "partial":
+        execute = AnalyzeSecretsUseCase.execute
+
+        def incomplete_secrets(use_case: AnalyzeSecretsUseCase, target: str) -> dict:
+            return {**execute(use_case, target), "files_failed": 1}
+
+        monkeypatch.setattr(AnalyzeSecretsUseCase, "execute", incomplete_secrets)
+
+    store = ScanResultStore(tmp_path / "contract-history")
+    monkeypatch.setenv("PYH_DATA_DIR", str(store.root))
+    assert run_cli(["scan", str(project), "--format", "json"]) == expected_exit
+    cli_report = json.loads(capsys.readouterr().out)
+    cli_record = store.get_scan(cli_report["scan_id"])
+    assert cli_record is not None
+
+    sarif = tmp_path / "ci.sarif"
+    assert run_cli(["scan", str(project), "--ci", "--format", "sarif", "--output", str(sarif)]) == expected_exit
+    ci_record = next(record for record in store.list_scans() if record["scan_id"] != cli_record["scan_id"])
+    ci_findings = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["results"]
+
+    with _client(workspace, store=store) as client:
+        headers = {"Authorization": f"Bearer {_token(client)}"}
+        submission = client.post("/api/v1/scans", json={"target_path": "project"}, headers=headers)
+        assert submission.status_code == 202
+        for _ in range(100):
+            response = client.get(f"/api/v1/scans/{submission.json()['scan_id']}", headers=headers)
+            assert response.status_code == 200
+            api_record = response.json()
+            if api_record["status"] in ("COMPLETED", "FAILED"):
+                break
+            time.sleep(0.05)
+
+    rule_ids = sorted(finding["rule_id"] for finding in cli_report["findings"])
+    assert bool(rule_ids) == (scenario != "clean")
+    assert sorted(finding["ruleId"] for finding in ci_findings) == rule_ids
+    for record in (cli_record, ci_record, api_record):
+        assert record["status"] == "COMPLETED"
+        assert record["exit_code"] == expected_exit
+        assert record["gate_status"] == ("PASS" if scenario == "clean" else "FAIL")
+        assert record["check_statuses"] == cli_report["check_statuses"]
+        assert sorted(finding["rule_id"] for finding in record["findings"]) == rule_ids
+        assert bool(record["violations"]) == (scenario != "clean")
+    if scenario == "partial":
+        assert cli_report["check_statuses"]["secrets"] == "failed"
+        assert all(
+            "Incomplete scan. Failed checks: secrets" in record["violations"]
+            for record in (cli_record, ci_record, api_record)
+        )
+
+
+def test_saved_cli_gate_uses_the_requested_severity_threshold(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = workspace / "project"
+    (project / "requirements.txt").write_text("flask>=2.0.0\n", encoding="utf-8")
+    store = ScanResultStore(tmp_path / "history")
+    monkeypatch.setenv("PYH_DATA_DIR", str(store.root))
+
+    assert run_cli(["scan", str(project), "--fail-on", "critical", "--format", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    record = store.get_scan(report["scan_id"])
+    assert record is not None
+    assert record["findings_count"] > 0
+    assert record["exit_code"] == report["exit_code"] == 0
+    assert record["gate_status"] == "PASS"
+    assert record["violations"] == []
+
+
+def test_legacy_gate_ci_and_baseline_reject_partial_secret_coverage(
+    workspace: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = str(workspace / "project")
+    baseline = tmp_path / "baseline.json"
+    with patch.object(AnalyzeSecretsUseCase, "execute", return_value={"findings": [], "files_failed": 1}):
+        assert run_cli(["gate", target]) == 2
+        assert run_cli(["ci", target, "--output-dir", str(tmp_path / "ci")]) == 2
+        assert run_cli(["baseline", "create", target, "--output", str(baseline)]) == 2
+    assert capsys.readouterr().err.count("Secret analysis was incomplete.") == 3
+    assert not baseline.exists()
+    assert not (tmp_path / "ci").exists()
 
 
 def test_cors_allows_only_configured_origins(workspace: Path) -> None:

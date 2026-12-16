@@ -3,7 +3,9 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from python_hunter.application.use_cases.analyze_security import AnalyzeSecurityUseCase
 from python_hunter.application.use_cases.run_ci import RunCIUseCase
 
 
@@ -24,13 +26,16 @@ class TestCIUseCase(unittest.TestCase):
 
         output_dir = os.path.join(self.temp_dir.name, "artifacts")
         ci_use_case = RunCIUseCase()
-        exit_code = ci_use_case.execute(
-            target_path=self.temp_dir.name,
-            export_artifacts=True,
-            output_dir=output_dir,
-        )
-
-        self.assertIn(exit_code, (0, 1, 2))
+        with patch.object(
+            AnalyzeSecurityUseCase, "execute", autospec=True, side_effect=AnalyzeSecurityUseCase.execute
+        ) as analyze:
+            exit_code = ci_use_case.execute(
+                target_path=self.temp_dir.name,
+                export_artifacts=True,
+                output_dir=output_dir,
+            )
+        analyze.assert_called_once()
+        self.assertIn(exit_code, (0, 1))
 
         self.assertTrue(os.path.exists(os.path.join(output_dir, "report.json")))
         self.assertTrue(os.path.exists(os.path.join(output_dir, "report.sarif")))

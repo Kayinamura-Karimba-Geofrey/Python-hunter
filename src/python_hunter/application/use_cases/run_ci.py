@@ -5,6 +5,8 @@ import sys
 from typing import Any
 
 from python_hunter.application.use_cases.generate_report import GenerateReportUseCase
+from python_hunter.domain.reporting.dashboard_services import FindingQueryService
+from python_hunter.infrastructure.reporting.base import ReporterRegistry
 
 
 class RunCIUseCase:
@@ -29,7 +31,7 @@ class RunCIUseCase:
           3 = Policy Configuration Error
         """
         try:
-            report = self.report_use_case.build_report(target_path)
+            report = self.report_use_case.build_report(target_path, require_complete=True)
         except Exception as e:
             sys.stderr.write(f"CI Analysis Error: {e}\n")
             return 2
@@ -37,16 +39,11 @@ class RunCIUseCase:
         # Optional artifact generation
         if export_artifacts:
             os.makedirs(output_dir, exist_ok=True)
-            json_out = self.report_use_case.execute(target_path, format_name="json", options=options)
-            sarif_out = self.report_use_case.execute(target_path, format_name="sarif", options=options)
-            md_out = self.report_use_case.execute(target_path, format_name="markdown", options=options)
-
-            with open(os.path.join(output_dir, "report.json"), "w", encoding="utf-8") as f:
-                f.write(json_out)
-            with open(os.path.join(output_dir, "report.sarif"), "w", encoding="utf-8") as f:
-                f.write(sarif_out)
-            with open(os.path.join(output_dir, "report.md"), "w", encoding="utf-8") as f:
-                f.write(md_out)
+            report.findings = FindingQueryService.sort_findings(report.findings)
+            for fmt, extension in (("json", "json"), ("sarif", "sarif"), ("markdown", "md")):
+                output = ReporterRegistry.get(fmt).render(report, options=options)
+                with open(os.path.join(output_dir, f"report.{extension}"), "w", encoding="utf-8") as f:
+                    f.write(output)
 
         # Print CI Summary output
         print("\n==========================================================")

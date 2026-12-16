@@ -1,5 +1,12 @@
 # React + TypeScript + Vite
 
+## Browser smoke test
+
+With Python Hunter's API dependencies installed, run `npm ci`,
+`npx playwright install chromium`, and `npm run test:e2e` from this directory.
+The test starts its own loopback API and dashboard and uses a temporary
+workspace and scan history.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

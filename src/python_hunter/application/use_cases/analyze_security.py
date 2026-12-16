@@ -5,6 +5,7 @@ from python_hunter.application.use_cases.analyze_ast import AnalyzeASTUseCase
 from python_hunter.application.use_cases.discover_project import DiscoverProjectUseCase
 from python_hunter.domain.analysis.context import AnalysisContext
 from python_hunter.domain.ast.models import ASTAnalysisSummary
+from python_hunter.domain.exceptions.base import AnalyzerError
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.projects.project import Project
 from python_hunter.domain.rules.engine import SecurityRuleEngine
@@ -54,7 +55,9 @@ class AnalyzeSecurityUseCase:
         self.dynamic_use_case = dynamic_use_case or AnalyzeDynamicUseCase()
         self.framework_detector = FrameworkDetector()
 
-    def execute(self, target_path: str) -> tuple[list[Finding], ASTAnalysisSummary, list[RuleResult]]:
+    def execute(
+        self, target_path: str, *, require_complete: bool = False
+    ) -> tuple[list[Finding], ASTAnalysisSummary, list[RuleResult]]:
         """Execute full security analysis flow on target path."""
         manifest = self.discovery.discover(target_path)
         ast_summary = self.ast_use_case.execute(target_path)
@@ -86,6 +89,8 @@ class AnalyzeSecurityUseCase:
 
         # Run secret detection scan
         secrets_result = self.secrets_use_case.execute(target_path)
+        if require_complete and secrets_result.get("files_failed"):
+            raise AnalyzerError("Secret analysis was incomplete.")
         secret_findings: list[Finding] = secrets_result.get("findings", [])
 
         # Run dependency analysis scan

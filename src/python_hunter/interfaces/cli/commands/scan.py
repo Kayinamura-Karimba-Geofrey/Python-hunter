@@ -2,10 +2,10 @@
 
 import argparse
 import sys
-import uuid
 from datetime import UTC, datetime
 
 from python_hunter.application.orchestrator.scan_context import ScanResult
+from python_hunter.domain.policy.policy_models import GateResult
 
 
 def register_scan_command(subparsers: argparse._SubParsersAction) -> None:
@@ -79,10 +79,11 @@ def run_scan_command(args: argparse.Namespace) -> int:
         sys.stderr.write(f"Error during scan: {e}\n")
         return 1
 
-    res.exit_code = int(PolicyEngine().evaluate(res, fail_on=args.fail_on))
+    gate = PolicyEngine().evaluate_gate(res, fail_on=args.fail_on)
+    res.exit_code = int(gate.exit_code)
 
     if not args.no_record:
-        _record_scan(args.target, res, created_at)
+        _record_scan(args.target, res, gate, created_at)
 
     output_str = get_renderer(args.format).render(res)
     if args.output:
@@ -94,17 +95,14 @@ def run_scan_command(args: argparse.Namespace) -> int:
     return res.exit_code
 
 
-def _record_scan(target: str, res: ScanResult, created_at: str) -> None:
+def _record_scan(target: str, res: ScanResult, gate: GateResult, created_at: str) -> None:
     """Persist the scan so the API and dashboard can report on it. Never fails the scan."""
     from python_hunter.application.services.scan_queries import build_scan_record
-    from python_hunter.domain.policy.policy_evaluator import PolicyEngine as GatePolicyEngine
     from python_hunter.infrastructure.storage.scan_store import ScanResultStore
 
     try:
-        risk_score = float(res.project_risk.overall_score) if res.project_risk else 0.0
-        gate = GatePolicyEngine().evaluate_gate(res.findings, risk_score=risk_score)
         store = ScanResultStore()
-        record = build_scan_record(str(uuid.uuid4()), target, "strict", res, gate, created_at)
+        record = build_scan_record(res.context.scan_id, target, "severity", res, gate, created_at)
         store.save_scan(record)
         store.append_audit("SCAN_EXECUTED", "cli", target, "FAILURE" if res.failed_checks else "SUCCESS")
     except Exception as e:

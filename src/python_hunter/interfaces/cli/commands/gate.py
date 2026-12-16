@@ -20,7 +20,7 @@ def run_gate_command(args: argparse.Namespace) -> int:
     """
     use_case = AnalyzeSecurityUseCase()
     try:
-        findings, _, _ = use_case.execute(args.target)
+        findings, _, _ = use_case.execute(args.target, require_complete=True)
     except Exception as e:
         print(f"Analysis Error: {e}", file=sys.stderr)
         return 2

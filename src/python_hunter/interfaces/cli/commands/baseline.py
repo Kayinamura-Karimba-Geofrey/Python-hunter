@@ -12,7 +12,7 @@ def run_baseline_command(args: argparse.Namespace) -> int:
     """Create baseline snapshot file for target project."""
     use_case = AnalyzeSecurityUseCase()
     try:
-        findings, _, _ = use_case.execute(args.target)
+        findings, _, _ = use_case.execute(args.target, require_complete=True)
     except Exception as e:
         print(f"Analysis Error: {e}", file=sys.stderr)
         return 2

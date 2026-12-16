@@ -58,10 +58,10 @@ class GenerateReportUseCase:
         self.control_registry = ControlRegistry()
         self.assessment_engine = ComplianceAssessmentEngine(registry=self.control_registry)
 
-    def build_report(self, target_path: str) -> SecurityReport:
+    def build_report(self, target_path: str, *, require_complete: bool = False) -> SecurityReport:
         """Execute scan and assemble full normalized SecurityReport."""
         t0 = time.time()
-        findings, ast_summary, _ = self.security_use_case.execute(target_path)
+        findings, ast_summary, _ = self.security_use_case.execute(target_path, require_complete=require_complete)
 
         correlator = FindingCorrelator()
         deduped, attack_paths = correlator.correlate(findings)

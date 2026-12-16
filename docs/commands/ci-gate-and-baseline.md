@@ -25,10 +25,14 @@ python-hunter ci [TARGET] [OPTIONS]
 | `--no-redact` | Flag | `False` | Disable automatic secret masking in output files. |
 
 ### Generated Artifacts
-When executed, `ci` automatically exports three standard files to `--output-dir`:
+The `ci` command exports three files from the same analysis used to evaluate its gate:
 1. **`report.sarif`**: SARIF 2.1.0 payload for native ingestion by GitHub Code Scanning / GitLab SAST.
 2. **`report.md`**: Markdown summary for step summaries or PR comments.
 3. **`report.json`**: Complete structured JSON telemetry for SIEM and security data lakes.
+
+If secret coverage is incomplete, `ci`, `gate`, and `baseline create` return
+analysis error code `2`. Use `scan --ci` to export the available findings from
+a partial scan, which exits with code `5`.
 
 ---
 
