@@ -14,6 +14,7 @@ import type {
   Report,
   Repository,
   ScanJob,
+  ScanRun,
   Service,
   SystemInfo,
   User,
@@ -83,8 +84,8 @@ class ApiClient {
     return this.request<User>('/api/v1/auth/me', { signal });
   }
 
-  public async getDashboardSummary(): Promise<DashboardSummary> {
-    return this.request<DashboardSummary>('/api/v1/dashboard/summary');
+  public async getDashboardSummary(scanId: string, signal: AbortSignal): Promise<DashboardSummary> {
+    return this.request<DashboardSummary>(`/api/v1/dashboard/summary?scan_id=${encodeURIComponent(scanId)}`, { signal });
   }
 
   public async getRepositories(): Promise<Repository[]> {
@@ -102,13 +103,15 @@ class ApiClient {
     return this.request<ScanJob>(`/api/v1/scans/${encodeURIComponent(scanId)}`, { signal });
   }
 
-  public async getFindings(severity?: string, status?: string, search?: string, signal?: AbortSignal): Promise<Finding[]> {
-    const params = new URLSearchParams();
+  public async getScanRuns(signal: AbortSignal): Promise<ScanRun[]> {
+    return this.request<ScanRun[]>('/api/v1/scans', { signal });
+  }
+
+  public async getFindings(scanId: string, severity: string, search: string, signal: AbortSignal): Promise<Finding[]> {
+    const params = new URLSearchParams({ scan_id: scanId });
     if (severity) params.append('severity', severity);
-    if (status) params.append('status', status);
     if (search) params.append('search', search);
-    const queryString = params.toString() ? `?${params.toString()}` : '';
-    return this.request<Finding[]>(`/api/v1/findings${queryString}`, { signal });
+    return this.request<Finding[]>(`/api/v1/findings?${params.toString()}`, { signal });
   }
 
   public async getFindingDetail(id: string): Promise<Finding> {

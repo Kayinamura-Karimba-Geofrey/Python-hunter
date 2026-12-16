@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { Repository, ScanJob } from '../types';
 import { RiskBadge } from '../components/common/Badges';
 
-export const Repositories: React.FC = () => {
+export const Repositories: React.FC<{ onViewScan: (id: string) => void }> = ({ onViewScan }) => {
   const [repos, setRepos] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -126,6 +126,9 @@ export const Repositories: React.FC = () => {
           {scan.status === 'COMPLETED' && ` · ${scan.findings_count ?? 0} findings · Gate ${scan.gate_status}`}
           {failedChecks.length > 0 && ` · Failed checks: ${failedChecks.join(', ')}`}
           {scan.error && ` · ${scan.error}`}
+          {scan.status === 'COMPLETED' && (
+            <> · <button onClick={() => onViewScan(scan.scan_id)}>View scan findings</button></>
+          )}
         </p>
       )}
 

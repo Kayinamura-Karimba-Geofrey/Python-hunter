@@ -13,10 +13,15 @@ export interface User {
 export interface ScanJob {
   scan_id: string;
   status: JobStatusType;
-  error?: string;
+  error?: string | null;
   findings_count?: number;
   gate_status?: GateStatusType;
   check_statuses?: Record<string, 'completed' | 'skipped' | 'failed'>;
+}
+
+export interface ScanRun extends ScanJob {
+  target: string;
+  created_at: string;
 }
 
 export interface SystemInfo {

@@ -33,6 +33,7 @@ from python_hunter.application.api.api_models import (
     RepositoryModel,
     ScanRequest,
     ScanResponse,
+    ScanRunResponse,
     SecurityHistorySnapshotModel,
     ServiceModel,
     SystemInfoResponse,
@@ -152,6 +153,24 @@ def create_app(
 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_user)])
 
+    def result_scan_id(scan_id: str | None = Query(None)) -> str | None:
+        if scan_id is None:
+            runs = jobs.list_runs()
+            record = runs[0] if runs else None
+        else:
+            record = jobs.get(scan_id)
+            if record is None:
+                raise HTTPException(status_code=404, detail="Scan ID not found.")
+
+        if record is None:
+            return None
+        if record["status"] != JobStatus.COMPLETED:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Results unavailable for {record['target']}. Scan status: {record['status']}.",
+            )
+        return str(record["scan_id"])
+
     @api.get("/auth/me", response_model=ApiUser)
     def get_current_user(user: str = Depends(require_user)) -> ApiUser:
         return ApiUser(id=user, username=user)
@@ -161,8 +180,8 @@ def create_app(
         return app_service.get_system_info()
 
     @api.get("/dashboard/summary", response_model=DashboardSummaryResponse)
-    def get_dashboard_summary() -> dict[str, Any]:
-        return app_service.get_dashboard_summary()
+    def get_dashboard_summary(scan_id: str | None = Depends(result_scan_id)) -> dict[str, Any]:
+        return app_service.get_dashboard_summary(scan_id=scan_id)
 
     @api.get("/repositories", response_model=list[RepositoryModel])
     def list_repositories() -> list[dict[str, Any]]:
@@ -173,6 +192,10 @@ def create_app(
         target = allowed_target(req.target_path)
         record = jobs.submit(target, req.profile, actor=user)
         return ScanResponse(scan_id=record["scan_id"], status=JobStatus.QUEUED, message="Scan queued.")
+
+    @api.get("/scans", response_model=list[ScanRunResponse])
+    def list_scans() -> list[dict[str, Any]]:
+        return jobs.list_runs()
 
     @api.get("/scans/{scan_id}")
     def get_scan(scan_id: str) -> dict[str, Any]:
@@ -186,12 +209,13 @@ def create_app(
         severity: str | None = Query(None),
         status: str | None = Query(None),
         search: str | None = Query(None),
+        scan_id: str | None = Depends(result_scan_id),
     ) -> list[dict[str, Any]]:
-        return app_service.list_findings(severity=severity, status=status, search=search)
+        return app_service.list_findings(severity=severity, status=status, search=search, scan_id=scan_id)
 
     @api.get("/findings/{finding_id}", response_model=FindingModel)
-    def get_finding_detail(finding_id: str) -> dict[str, Any]:
-        finding = app_service.get_finding(finding_id)
+    def get_finding_detail(finding_id: str, scan_id: str | None = Depends(result_scan_id)) -> dict[str, Any]:
+        finding = app_service.get_finding(finding_id, scan_id=scan_id)
         if finding is None:
             raise HTTPException(status_code=404, detail="Finding not found.")
         return finding

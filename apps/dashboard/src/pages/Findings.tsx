@@ -5,20 +5,22 @@ import type { Finding } from '../types';
 import { RiskBadge, SeverityBadge } from '../components/common/Badges';
 
 interface FindingsProps {
+  scanId: string;
+  partial: boolean;
   initialSeverity?: string;
   onSelectFinding: (finding: Finding) => void;
 }
 
-export const Findings: React.FC<FindingsProps> = ({ initialSeverity, onSelectFinding }) => {
+export const Findings: React.FC<FindingsProps> = ({ scanId, partial, initialSeverity, onSelectFinding }) => {
   const [severityFilter, setSeverityFilter] = useState<string>(initialSeverity || '');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [result, setResult] = useState<{ key: string; findings: Finding[]; error?: string } | null>(null);
-  const requestKey = JSON.stringify([severityFilter, searchQuery]);
+  const requestKey = JSON.stringify([scanId, severityFilter, searchQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
     api
-      .getFindings(severityFilter || undefined, undefined, searchQuery || undefined, controller.signal)
+      .getFindings(scanId, severityFilter, searchQuery, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setResult({ key: requestKey, findings: data });
       })
@@ -26,7 +28,7 @@ export const Findings: React.FC<FindingsProps> = ({ initialSeverity, onSelectFin
         if (!controller.signal.aborted) setResult({ key: requestKey, findings: [], error: error.message });
       });
     return () => controller.abort();
-  }, [severityFilter, searchQuery, requestKey]);
+  }, [scanId, severityFilter, searchQuery, requestKey]);
 
   const loading = result?.key !== requestKey;
   const findings = loading ? [] : result.findings;
@@ -109,7 +111,8 @@ export const Findings: React.FC<FindingsProps> = ({ initialSeverity, onSelectFin
             ) : findings.length === 0 ? (
               <tr>
                 <td colSpan={6} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  No security findings matching current filters.
+                  {partial ? 'No available findings match the current filters. Scan coverage is partial.'
+                    : 'No security findings matching current filters.'}
                 </td>
               </tr>
             ) : (

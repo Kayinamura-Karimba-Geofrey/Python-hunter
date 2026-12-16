@@ -42,6 +42,9 @@ class ScanJobManager:
     def get(self, scan_id: str) -> dict[str, Any] | None:
         return self.store.get_scan(scan_id)
 
+    def list_runs(self) -> list[dict[str, Any]]:
+        return self.store.list_scans()[::-1]
+
     def shutdown(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
 

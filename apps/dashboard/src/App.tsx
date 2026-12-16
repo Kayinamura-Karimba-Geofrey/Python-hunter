@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api/client';
 import type { Finding, User } from './types';
 import { Layout } from './components/layout/Layout';
+import { ScanResults } from './components/common/ScanResults';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Findings } from './pages/Findings';
@@ -28,6 +29,7 @@ export function App() {
   const [currentRoute, setCurrentRoute] = useState<string>('/dashboard');
   const [filterSeverity, setFilterSeverity] = useState<string>('');
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
+  const [selectedScanId, setSelectedScanId] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,21 +70,41 @@ export function App() {
   };
 
   const renderContent = () => {
-    if (selectedFinding) {
-      return <FindingDetail finding={selectedFinding} onBack={() => setSelectedFinding(null)} />;
+    if (currentRoute === '/dashboard' || currentRoute === '/findings') {
+      return (
+        <ScanResults selectedId={selectedScanId} onSelect={(id) => {
+          setSelectedScanId(id);
+          setSelectedFinding(null);
+        }}>
+          {(scan, partial) => {
+            if (currentRoute === '/dashboard') {
+              return <Dashboard key={scan.scan_id} scanId={scan.scan_id} partial={partial} onNavigate={(route, severity) => {
+                setSelectedScanId(scan.scan_id);
+                handleNavigate(route, severity);
+              }} />;
+            }
+            if (selectedFinding) {
+              return <FindingDetail finding={selectedFinding} onBack={() => setSelectedFinding(null)} />;
+            }
+            return <Findings key={scan.scan_id} scanId={scan.scan_id} partial={partial} initialSeverity={filterSeverity}
+              onSelectFinding={(finding) => {
+                setSelectedScanId(scan.scan_id);
+                setSelectedFinding(finding);
+              }} />;
+          }}
+        </ScanResults>
+      );
     }
 
     switch (currentRoute) {
-      case '/dashboard':
-        return <Dashboard onNavigate={handleNavigate} />;
       case '/repositories':
-        return <Repositories />;
+      case '/scans':
+        return <Repositories onViewScan={(id) => {
+          setSelectedScanId(id);
+          handleNavigate('/findings', '');
+        }} />;
       case '/pull-requests':
         return <PullRequestSecurity />;
-      case '/scans':
-        return <Repositories />;
-      case '/findings':
-        return <Findings initialSeverity={filterSeverity} onSelectFinding={(f) => setSelectedFinding(f)} />;
       case '/attack-paths':
         return <AttackPaths />;
       case '/dependencies':
@@ -106,7 +128,7 @@ export function App() {
       case '/settings':
         return <SettingsPage />;
       default:
-        return <Dashboard onNavigate={handleNavigate} />;
+        return null;
     }
   };
 
@@ -118,6 +140,8 @@ export function App() {
       onLogout={() => {
         api.setToken(null);
         setUser(null);
+        setSelectedScanId('');
+        setSelectedFinding(null);
       }}
     >
       {renderContent()}

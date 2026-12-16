@@ -36,7 +36,7 @@ def workspace(tmp_path: Path) -> Path:
     return root
 
 
-def _client(workspace: Path, **env: str) -> TestClient:
+def _client(workspace: Path, *, store: ScanResultStore | None = None, **env: str) -> TestClient:
     base = {
         "PYH_ENV": "test",
         "PYH_SECRET_KEY": "unit-test-signing-key",
@@ -46,7 +46,7 @@ def _client(workspace: Path, **env: str) -> TestClient:
     }
     base.update(env)
     settings = Settings.load_from_env(base)
-    store = ScanResultStore(tempfile.mkdtemp(prefix="pyh-api-test-"))
+    store = store or ScanResultStore(tempfile.mkdtemp(prefix="pyh-api-test-"))
     return TestClient(create_app(settings, SecurityApplicationService(store=store)))
 
 
@@ -179,6 +179,44 @@ def test_scan_with_a_failed_check_returns_partial_record(workspace: Path) -> Non
         assert record["gate_status"] == "FAIL"
         assert record["violations"] == ["Incomplete scan. Failed checks: vulnerabilities"]
         assert "internal details" not in response.text
+
+
+def test_scan_results_keep_project_identity_when_newer_job_fails(workspace: Path, tmp_path: Path) -> None:
+    store = ScanResultStore(tmp_path / "history")
+    first = workspace / "dependency-project"
+    first.mkdir()
+    (first / "requirements.txt").write_text("flask>=2.0.0\n", encoding="utf-8")
+    service = SecurityApplicationService(store=store)
+    dependency_scan = service.execute_scan(str(first))["scan_id"]
+    clean_scan = service.execute_scan(str(workspace / "project"))["scan_id"]
+    store.save_scan({
+        "scan_id": "failed-scan",
+        "target": str(workspace / "project"),
+        "status": "FAILED",
+        "created_at": "2999-01-01T00:00:00+00:00",
+        "error": "Scan interrupted.",
+    })
+
+    with _client(workspace, store=store) as client:
+        headers = {"Authorization": f"Bearer {_token(client)}"}
+        scans = client.get("/api/v1/scans", headers=headers).json()
+        assert [scan["scan_id"] for scan in scans] == ["failed-scan", clean_scan, dependency_scan]
+        assert scans[0]["status"] == "FAILED"
+        for endpoint in ("/api/v1/findings", "/api/v1/dashboard/summary"):
+            assert client.get(endpoint, headers=headers).status_code == 409
+
+        summary = client.get("/api/v1/dashboard/summary", params={"scan_id": clean_scan}, headers=headers).json()
+        assert summary["scan_id"] == clean_scan
+        assert summary["target"] == str(workspace / "project")
+        assert summary["score_delta"] == 0
+        assert summary["total_findings"] == 0
+        assert client.get("/api/v1/findings", params={"scan_id": clean_scan}, headers=headers).json() == []
+
+        findings = client.get("/api/v1/findings", params={"scan_id": dependency_scan}, headers=headers).json()
+        finding = next(item for item in findings if item["rule_id"].startswith("PYH-DEP-"))
+        detail_path = f"/api/v1/findings/{finding['id']}"
+        assert client.get(detail_path, params={"scan_id": dependency_scan}, headers=headers).status_code == 200
+        assert client.get(detail_path, params={"scan_id": clean_scan}, headers=headers).status_code == 404
 
 
 def test_cors_allows_only_configured_origins(workspace: Path) -> None:

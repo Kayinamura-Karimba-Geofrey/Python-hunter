@@ -1,30 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown } from 'lucide-react';
 import { api } from '../api/client';
 import type { DashboardSummary, SeverityType } from '../types';
 import { GateBadge, SeverityBadge } from '../components/common/Badges';
 
 interface DashboardProps {
+  scanId: string;
+  partial: boolean;
   onNavigate: (route: string, filter?: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ scanId, partial, onNavigate }) => {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     api
-      .getDashboardSummary()
+      .getDashboardSummary(scanId, controller.signal)
       .then((data) => {
+        if (controller.signal.aborted) return;
         setSummary(data);
         setLoading(false);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         setError(err.message);
         setLoading(false);
       });
-  }, []);
+    return () => controller.abort();
+  }, [scanId]);
 
   if (loading) {
     return <div style={{ color: 'var(--text-secondary)' }}>Loading security intelligence metrics...</div>;
@@ -46,13 +51,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             Security Score
           </span>
           <div className="flex items-baseline gap-3" style={{ margin: '0.75rem 0' }}>
-            <span style={{ fontSize: '2.5rem', fontWeight: 800, color: '#ffffff' }}>{summary.security_score}</span>
-            <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/ 100</span>
+            <span style={{ fontSize: '2.5rem', fontWeight: 800, color: '#ffffff' }}>
+              {partial ? 'Unavailable' : summary.security_score}
+            </span>
+            {!partial && <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/ 100</span>}
           </div>
-          <div className="flex items-center gap-2" style={{ fontSize: '0.8rem', color: 'var(--color-pass)' }}>
-            <ArrowDown size={14} color="var(--color-fail)" />
-            <span style={{ color: 'var(--color-pass)' }}>↑ {summary.score_delta} points vs previous scan</span>
-          </div>
+          {!partial && <span>{summary.score_delta} points vs previous scan of this project</span>}
         </div>
 
         {/* Security Gate Status */}
@@ -64,14 +68,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             <GateBadge status={summary.gate_status} />
           </div>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            {summary.failed_policies_count} failed policies | {summary.warnings_count} warnings
+            {summary.failed_policies_count} gate failures | {summary.warnings_count} warnings
           </span>
         </div>
 
         {/* Total Findings */}
         <div className="glass-card flex flex-col justify-between">
           <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Total Open Findings
+            {partial ? 'Available Findings' : 'Total Open Findings'}
           </span>
           <div className="flex items-baseline gap-2" style={{ margin: '0.75rem 0' }}>
             <span style={{ fontSize: '2.5rem', fontWeight: 800, color: '#ffffff' }}>{summary.total_findings}</span>
@@ -88,10 +92,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           </span>
           <div className="flex items-baseline gap-2" style={{ margin: '0.75rem 0' }}>
             <span style={{ fontSize: '2.5rem', fontWeight: 800, color: 'var(--color-critical)' }}>
-              {summary.new_regressions_count}
+              {partial ? 'Unavailable' : summary.new_regressions_count}
             </span>
           </div>
-          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Detected in latest commit</span>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Compared with the previous scan of this project</span>
         </div>
       </div>
 
@@ -119,26 +123,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* Historical Score Sparkline Mock */}
-      <div className="glass-card flex flex-col gap-4">
-        <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>Security Score Trend (Last 30 Days)</h3>
-        <div style={{ height: '140px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', padding: '1rem', display: 'flex', alignItems: 'flex-end', gap: '1.5rem' }}>
-          {[65, 68, 70, 72, 75, 78, 84].map((score, i) => (
-            <div key={i} className="flex flex-col items-center gap-2" style={{ flexGrow: 1 }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{score}</span>
-              <div
-                style={{
-                  width: '100%',
-                  height: `${score * 1.2}px`,
-                  background: 'linear-gradient(180deg, #6366f1, rgba(99,102,241,0.2))',
-                  borderRadius: '4px 4px 0 0',
-                }}
-              />
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Run #{i + 1}</span>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };

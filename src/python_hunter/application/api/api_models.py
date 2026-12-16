@@ -66,7 +66,19 @@ class ScanResponse(BaseModel):
     message: str
 
 
+class ScanRunResponse(BaseModel):
+    scan_id: str
+    target: str
+    status: JobStatus
+    created_at: str
+    check_statuses: dict[str, str] = Field(default_factory=dict)
+    error: str | None = None
+
+
 class DashboardSummaryResponse(BaseModel):
+    scan_id: str | None = None
+    target: str | None = None
+    check_statuses: dict[str, str] = Field(default_factory=dict)
     security_score: int
     previous_score: int
     score_delta: int

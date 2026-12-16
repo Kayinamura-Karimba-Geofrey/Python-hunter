@@ -304,8 +304,8 @@ class SecurityApplicationService:
 
     # Read-side views, all derived from persisted scan records (see scan_queries.py).
 
-    def get_dashboard_summary(self) -> dict[str, Any]:
-        return self.queries.get_dashboard_summary()
+    def get_dashboard_summary(self, scan_id: str | None = None) -> dict[str, Any]:
+        return self.queries.get_dashboard_summary(scan_id=scan_id)
 
     def list_repositories(self) -> list[dict[str, Any]]:
         return self.queries.list_repositories()
@@ -315,11 +315,12 @@ class SecurityApplicationService:
         severity: str | None = None,
         status: str | None = None,
         search: str | None = None,
+        scan_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        return self.queries.list_findings(severity=severity, status=status, search=search)
+        return self.queries.list_findings(severity=severity, status=status, search=search, scan_id=scan_id)
 
-    def get_finding(self, finding_id: str) -> dict[str, Any] | None:
-        return self.queries.get_finding(finding_id)
+    def get_finding(self, finding_id: str, scan_id: str | None = None) -> dict[str, Any] | None:
+        return self.queries.get_finding(finding_id, scan_id=scan_id)
 
     def list_attack_paths(self) -> list[dict[str, Any]]:
         return self.queries.list_attack_paths()
@@ -364,14 +365,17 @@ class SecurityApplicationService:
         actor: str = "cli",
     ) -> dict[str, Any]:
         """Run a full scan, persist its record, and return a summary."""
+        pending = self.store.get_scan(scan_id) if scan_id else None
         scan_id = scan_id or str(uuid.uuid4())
-        created_at = datetime.now(UTC).isoformat()
+        created_at = pending["created_at"] if pending else datetime.now(UTC).isoformat()
         # Each job owns the orchestrator and the temporary checkout it cleans up.
         scan_result = ScanOrchestrator().run_scan(target_path)
         risk_score = float(scan_result.project_risk.overall_score) if scan_result.project_risk else 0.0
         gate_result = self.policy_engine.evaluate_gate(scan_result.findings, risk_score=risk_score, profile=profile)
 
         record = build_scan_record(scan_id, target_path, profile, scan_result, gate_result, created_at)
+        if pending:
+            record.update({key: pending[key] for key in ("requested_by", "started_at") if key in pending})
         self.store.save_scan(record)
         self.store.append_audit(
             "SCAN_EXECUTED", actor, target_path, "FAILURE" if scan_result.failed_checks else "SUCCESS"

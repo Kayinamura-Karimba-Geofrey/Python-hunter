@@ -224,14 +224,18 @@ class ScanQueryService:
     def _completed(self) -> list[dict[str, Any]]:
         return self.store.list_scans(status="COMPLETED")
 
-    def _latest_findings(self) -> list[dict[str, Any]]:
-        latest = self.store.latest_scan()
-        return list(latest["findings"]) if latest else []
+    def _latest_findings(self, scan_id: str | None = None) -> list[dict[str, Any]]:
+        latest = self.store.get_scan(scan_id) if scan_id is not None else self.store.latest_scan()
+        return list(latest.get("findings", [])) if latest else []
 
     def list_findings(
-        self, severity: str | None = None, status: str | None = None, search: str | None = None
+        self,
+        severity: str | None = None,
+        status: str | None = None,
+        search: str | None = None,
+        scan_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        results = self._latest_findings()
+        results = self._latest_findings(scan_id)
         if severity:
             results = [f for f in results if f["severity"].upper() == severity.upper()]
         if status:
@@ -245,30 +249,46 @@ class ScanQueryService:
             ]
         return results
 
-    def get_finding(self, finding_id: str) -> dict[str, Any] | None:
-        return next((f for f in self._latest_findings() if f["id"] == finding_id), None)
+    def get_finding(self, finding_id: str, scan_id: str | None = None) -> dict[str, Any] | None:
+        return next((f for f in self._latest_findings(scan_id) if f["id"] == finding_id), None)
 
-    def get_dashboard_summary(self) -> dict[str, Any]:
+    def get_dashboard_summary(self, scan_id: str | None = None) -> dict[str, Any]:
         scans = self._completed()
-        latest = scans[-1] if scans else None
-        previous = scans[-2] if len(scans) > 1 else None
+        latest = self.store.get_scan(scan_id) if scan_id is not None else (scans[-1] if scans else None)
+        previous = None
+        if latest:
+            previous = next((
+                scan for scan in reversed(scans)
+                if scan["target"] == latest["target"] and scan["created_at"] < latest["created_at"]
+                and "failed" not in scan.get("check_statuses", {}).values()
+            ), None)
         counts = latest["counts_by_severity"] if latest else severity_counts([])
         score = latest["security_score"] if latest else 100
         prev_score = previous["security_score"] if previous else score
         gate = latest["gate_status"] if latest else "PASS"
+        regressions = 0
+        if latest and previous and "failed" not in latest.get("check_statuses", {}).values():
+            previous_fingerprints = {finding["fingerprint"] for finding in previous["findings"]}
+            regressions = sum(
+                finding["severity"] in _REGRESSION_SEVERITIES and finding["fingerprint"] not in previous_fingerprints
+                for finding in latest["findings"]
+            )
         return {
+            "scan_id": latest["scan_id"] if latest else None,
+            "target": latest["target"] if latest else None,
+            "check_statuses": latest.get("check_statuses", {}) if latest else {},
             "security_score": score,
             "previous_score": prev_score,
             "score_delta": score - prev_score,
             "risk_level": latest["risk_level"] if latest else "LOW",
             "gate_status": gate,
             "counts_by_severity": counts,
-            "new_regressions_count": len(self.list_regressions()),
+            "new_regressions_count": regressions,
             "total_findings": latest["findings_count"] if latest else 0,
             "total_repositories": len({s["target"] for s in scans}),
             "total_scans": len(scans),
-            "failed_policies_count": sum(1 for p in self.list_policies() if p["status"] == "FAIL"),
-            "warnings_count": sum(1 for p in self.list_policies() if p["status"] == "WARN"),
+            "failed_policies_count": len(latest.get("violations", [])) if latest and gate == "FAIL" else 0,
+            "warnings_count": len(latest.get("violations", [])) if latest and gate == "WARN" else 0,
             "exceptions_count": 0,
         }
 
