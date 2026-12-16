@@ -10,21 +10,27 @@ interface FindingsProps {
 }
 
 export const Findings: React.FC<FindingsProps> = ({ initialSeverity, onSelectFinding }) => {
-  const [findings, setFindings] = useState<Finding[]>([]);
   const [severityFilter, setSeverityFilter] = useState<string>(initialSeverity || '');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<{ key: string; findings: Finding[]; error?: string } | null>(null);
+  const requestKey = JSON.stringify([severityFilter, searchQuery]);
 
   useEffect(() => {
-    setLoading(true);
+    const controller = new AbortController();
     api
-      .getFindings(severityFilter || undefined, undefined, searchQuery || undefined)
+      .getFindings(severityFilter || undefined, undefined, searchQuery || undefined, controller.signal)
       .then((data) => {
-        setFindings(data);
-        setLoading(false);
+        if (!controller.signal.aborted) setResult({ key: requestKey, findings: data });
       })
-      .catch(() => setLoading(false));
-  }, [severityFilter, searchQuery]);
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setResult({ key: requestKey, findings: [], error: error.message });
+      });
+    return () => controller.abort();
+  }, [severityFilter, searchQuery, requestKey]);
+
+  const loading = result?.key !== requestKey;
+  const findings = loading ? [] : result.findings;
+  const error = loading ? undefined : result.error;
 
   return (
     <div className="flex flex-col gap-6">
@@ -92,6 +98,12 @@ export const Findings: React.FC<FindingsProps> = ({ initialSeverity, onSelectFin
               <tr>
                 <td colSpan={6} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
                   Loading findings...
+                </td>
+              </tr>
+            ) : error ? (
+              <tr>
+                <td colSpan={6} role="alert" style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-critical)' }}>
+                  Findings unavailable. {error}
                 </td>
               </tr>
             ) : findings.length === 0 ? (

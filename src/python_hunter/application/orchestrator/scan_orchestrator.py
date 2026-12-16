@@ -15,7 +15,9 @@ from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDepe
 from python_hunter.application.use_cases.analyze_exploitability import AnalyzeExploitabilityUseCase
 from python_hunter.application.use_cases.analyze_knowledge_graph import AnalyzeKnowledgeGraphUseCase
 from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
-from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import (
+    AnalyzeVulnerabilitiesUseCase,
+)
 from python_hunter.domain.dependencies.npm_supply_chain import NPMSupplyChainAnalyzer
 from python_hunter.domain.dependencies.pypi_supply_chain import PyPISupplyChainAnalyzer
 from python_hunter.domain.discovery.language_detector import LanguageDetector
@@ -165,7 +167,8 @@ class ScanOrchestrator:
             findings = list(cast(Iterable[Finding], result.get("findings", [])))
         except Exception:
             return CheckStatus.FAILED, []
-        return CheckStatus.COMPLETED, findings
+        status = CheckStatus.FAILED if result.get("files_failed") else CheckStatus.COMPLETED
+        return status, findings
 
     @staticmethod
     def _deduplicate_findings(findings: list[Finding]) -> list[Finding]:

@@ -1,6 +1,7 @@
 """Secret Detection Pipeline Orchestrator."""
 
 import os
+from collections.abc import Callable
 
 from python_hunter.domain.analysis.context import AnalysisContext
 from python_hunter.domain.common.enums import Category, Confidence, Severity
@@ -36,7 +37,7 @@ class SecretDetectionEngine:
         self.registry = registry or create_default_secret_registry()
 
     @classmethod
-    def is_eligible_file(cls, file_path: str) -> bool:
+    def is_eligible_file(cls, file_path: str, *, raise_read_errors: bool = False) -> bool:
         """Check if file is scannable text file and not a binary or ignored file."""
         basename = os.path.basename(file_path).lower()
         if basename.startswith(".env") or basename in ("credentials", "secrets"):
@@ -61,7 +62,9 @@ class SecretDetectionEngine:
                 # Null byte heuristic for binary files
                 if b"\x00" in header:
                     return False
-        except Exception:
+        except OSError:
+            if raise_read_errors:
+                raise
             return False
 
         return True
@@ -72,14 +75,27 @@ class SecretDetectionEngine:
         """Scan file content text and return redacted security findings."""
         if not content or not self.is_eligible_file(file_path):
             return []
+        return self.scan_eligible_file(file_path, content, context)
 
+    def scan_eligible_file(
+        self,
+        file_path: str,
+        content: str,
+        context: AnalysisContext,
+        *,
+        on_detector_error: Callable[[], None] | None = None,
+    ) -> list[Finding]:
+        """Scan content after the caller has checked its file eligibility."""
+        if not content:
+            return []
         raw_candidates: list[SecretCandidate] = []
         for detector in self.registry.enabled_detectors():
             try:
                 candidates = detector.detect(content, file_path, context)
                 raw_candidates.extend(candidates)
             except Exception:
-                continue
+                if on_detector_error is not None:
+                    on_detector_error()
 
         norm_fp = file_path.replace("\\", "/")
         if "detectors/secrets" in norm_fp or "rules/secrets" in norm_fp:

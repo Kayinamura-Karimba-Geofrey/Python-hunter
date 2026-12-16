@@ -11,7 +11,9 @@ import pytest
 
 from python_hunter.application.orchestrator.scan_orchestrator import ScanOrchestrator
 from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
-from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import (
+    AnalyzeVulnerabilitiesUseCase,
+)
 from python_hunter.infrastructure.reporting.sarif_exporter import SARIFExporter
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
 from python_hunter.interfaces.cli.main import run_cli
@@ -143,6 +145,29 @@ def test_scan_terminal_flags_partial_results(tmp_path: Path, capsys: pytest.Capt
     output = capsys.readouterr().out
     assert "INCOMPLETE SCAN. Failed checks: secrets" in output
     assert "SECURITY POLICY VIOLATION FAILED" not in output
+
+
+def test_unreadable_secret_file_fails_check_and_preserves_other_findings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unreadable = tmp_path / "unreadable.py"
+    unreadable.write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "config.py").write_text(
+        'AWS_SECRET_KEY = "AKIA1234567890ABCDEF1234567890ABCDEF"\n', encoding="utf-8"
+    )
+    original_open = open
+
+    def open_file(file, mode="r", *args, **kwargs):
+        if file == str(unreadable) and mode == "rb":
+            raise PermissionError("private system error")
+        return original_open(file, mode, *args, **kwargs)
+
+    with patch("builtins.open", side_effect=open_file):
+        assert run_cli(["scan", str(tmp_path), "--format", "json", "--no-record"]) == 5
+
+    report = json.loads(capsys.readouterr().out)
+    assert report["check_statuses"]["secrets"] == "failed"
+    assert any("SECRET" in finding["rule_id"] for finding in report["findings"])
 
 
 if __name__ == "__main__":

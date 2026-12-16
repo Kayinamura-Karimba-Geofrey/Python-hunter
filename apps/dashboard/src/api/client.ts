@@ -102,13 +102,13 @@ class ApiClient {
     return this.request<ScanJob>(`/api/v1/scans/${encodeURIComponent(scanId)}`, { signal });
   }
 
-  public async getFindings(severity?: string, status?: string, search?: string): Promise<Finding[]> {
+  public async getFindings(severity?: string, status?: string, search?: string, signal?: AbortSignal): Promise<Finding[]> {
     const params = new URLSearchParams();
     if (severity) params.append('severity', severity);
     if (status) params.append('status', status);
     if (search) params.append('search', search);
     const queryString = params.toString() ? `?${params.toString()}` : '';
-    return this.request<Finding[]>(`/api/v1/findings${queryString}`);
+    return this.request<Finding[]>(`/api/v1/findings${queryString}`, { signal });
   }
 
   public async getFindingDetail(id: string): Promise<Finding> {

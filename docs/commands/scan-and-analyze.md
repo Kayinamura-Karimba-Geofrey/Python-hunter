@@ -40,7 +40,8 @@ python-hunter scan [TARGET] [OPTIONS]
 
 JSON output and saved scan records include `check_statuses` with the outcome of each check.
 `completed` means the check returned, `skipped` means it was disabled, and `failed` means
-the check raised an error and the scan continued. Partial scans retain available
+the check hit an error and the scan continued. An unreadable eligible file or a
+detector error marks secret coverage as failed. Partial scans retain available
 findings, exit with code `5`, and fail the gate in saved records.
 
 ### Practical Examples
