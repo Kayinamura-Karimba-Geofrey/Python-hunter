@@ -4,9 +4,9 @@ Complies with the SPDX 2.3 Specification:
 https://spdx.github.io/spdx-spec/v2.3/
 """
 
-from datetime import datetime, timezone
 import re
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from python_hunter import __version__
@@ -29,30 +29,34 @@ class SPDXGenerator:
     ) -> dict[str, Any]:
         """Generate SPDX 2.3 JSON dictionary."""
         doc_uuid = str(uuid.uuid4())
-        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         document_namespace = f"https://spdx.org/spdxdocs/{project_name}-{doc_uuid}"
 
         packages: list[dict[str, Any]] = []
         relationships: list[dict[str, Any]] = []
 
         root_id = "SPDXRef-Package-Root"
-        packages.append({
-            "SPDXID": root_id,
-            "name": project_name,
-            "versionInfo": project_version,
-            "downloadLocation": "NOASSERTION",
-            "filesAnalyzed": False,
-            "licenseConcluded": "NOASSERTION",
-            "licenseDeclared": "NOASSERTION",
-            "copyrightText": "NOASSERTION",
-            "primaryPackagePurpose": "APPLICATION",
-        })
+        packages.append(
+            {
+                "SPDXID": root_id,
+                "name": project_name,
+                "versionInfo": project_version,
+                "downloadLocation": "NOASSERTION",
+                "filesAnalyzed": False,
+                "licenseConcluded": "NOASSERTION",
+                "licenseDeclared": "NOASSERTION",
+                "copyrightText": "NOASSERTION",
+                "primaryPackagePurpose": "APPLICATION",
+            }
+        )
 
-        relationships.append({
-            "spdxElementId": "SPDXRef-DOCUMENT",
-            "relatedSpdxElement": root_id,
-            "relationshipType": "DESCRIBES",
-        })
+        relationships.append(
+            {
+                "spdxElementId": "SPDXRef-DOCUMENT",
+                "relatedSpdxElement": root_id,
+                "relationshipType": "DESCRIBES",
+            }
+        )
 
         norm_to_spdxid: dict[str, str] = {}
 
@@ -68,7 +72,9 @@ class SPDXGenerator:
             )
 
             lic = dep.license if dep.license and dep.license.upper() != "UNKNOWN" else "NOASSERTION"
-            lic_concluded = lic if lic in SPDX_LICENSE_IDS else ("NOASSERTION" if lic == "NOASSERTION" else lic)
+            lic_concluded = (
+                lic if lic in SPDX_LICENSE_IDS else ("NOASSERTION" if lic == "NOASSERTION" else lic)
+            )
 
             pkg: dict[str, Any] = {
                 "SPDXID": pkg_id,
@@ -96,11 +102,13 @@ class SPDXGenerator:
             packages.append(pkg)
 
             if dep.is_direct:
-                relationships.append({
-                    "spdxElementId": root_id,
-                    "relatedSpdxElement": pkg_id,
-                    "relationshipType": "DEPENDS_ON",
-                })
+                relationships.append(
+                    {
+                        "spdxElementId": root_id,
+                        "relatedSpdxElement": pkg_id,
+                        "relationshipType": "DEPENDS_ON",
+                    }
+                )
 
         # Add graph relationships
         for dep in inventory.dependencies:
@@ -117,11 +125,13 @@ class SPDXGenerator:
             for c_name in child_names:
                 child_id = norm_to_spdxid.get(c_name)
                 if child_id and child_id != parent_id:
-                    relationships.append({
-                        "spdxElementId": parent_id,
-                        "relatedSpdxElement": child_id,
-                        "relationshipType": "DEPENDS_ON",
-                    })
+                    relationships.append(
+                        {
+                            "spdxElementId": parent_id,
+                            "relatedSpdxElement": child_id,
+                            "relationshipType": "DEPENDS_ON",
+                        }
+                    )
 
         return {
             "spdxVersion": f"SPDX-{self.spec_version}",

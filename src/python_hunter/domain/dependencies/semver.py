@@ -36,7 +36,11 @@ class NPMSemver:
         # Tilde range (~1.2.3 -> >=1.2.3 <1.3.0)
         if constraint.startswith("~"):
             base_tuple = cls.parse_version(constraint[1:])
-            return v_tuple >= base_tuple and v_tuple[0] == base_tuple[0] and v_tuple[1] == base_tuple[1]
+            return (
+                v_tuple >= base_tuple
+                and v_tuple[0] == base_tuple[0]
+                and v_tuple[1] == base_tuple[1]
+            )
 
         # Greater than or equal (>=1.2.3)
         if constraint.startswith(">="):

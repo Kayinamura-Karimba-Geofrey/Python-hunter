@@ -3,6 +3,7 @@
 import json
 import sys
 from typing import Any
+
 from python_hunter.application.use_cases.analyze_ast import AnalyzeASTUseCase
 from python_hunter.domain.ast.models import ASTAnalysisSummary
 

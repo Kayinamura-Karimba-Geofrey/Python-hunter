@@ -1,10 +1,13 @@
 """CLI Subcommands for Multi-Language Discovery and Inspection."""
 
 import argparse
+
 from python_hunter.application.services.security_app_service import SecurityApplicationService
 
 
-def register_languages_command(subparsers: argparse._SubParsersAction) -> None:
+def register_languages_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the 'languages' command group in the CLI parser."""
     lang_parser = subparsers.add_parser(
         "languages",
@@ -13,11 +16,17 @@ def register_languages_command(subparsers: argparse._SubParsersAction) -> None:
     lang_subparsers = lang_parser.add_subparsers(dest="languages_subcommand")
 
     # python-hunter languages list
-    list_parser = lang_subparsers.add_parser("list", help="List all supported languages and metadata")
-    list_parser.add_argument("--language", help="Filter by specific language identifier (e.g. java, go, rust)")
+    list_parser = lang_subparsers.add_parser(
+        "list", help="List all supported languages and metadata"
+    )
+    list_parser.add_argument(
+        "--language", help="Filter by specific language identifier (e.g. java, go, rust)"
+    )
 
     # python-hunter languages profile <path>
-    profile_parser = lang_subparsers.add_parser("profile", help="Show language distribution profile for a workspace")
+    profile_parser = lang_subparsers.add_parser(
+        "profile", help="Show language distribution profile for a workspace"
+    )
     profile_parser.add_argument("path", nargs="?", default=".", help="Path to workspace directory")
 
     lang_parser.set_defaults(func=handle_languages_command)
@@ -48,8 +57,8 @@ def handle_languages_command(args: argparse.Namespace) -> None:
         print(f"\n=== Polyglot Repository Language Profile: {path} ===")
         print(f"Total Files: {profile['total_files']} | Total Lines: {profile['total_lines']}")
         print("Language Breakdown (by lines of code):")
-        for lang, pct in profile["percentage_by_lines"].items():
-            print(f"  • {lang.capitalize()}: {pct}%")
+        for name, pct in profile["percentage_by_lines"].items():
+            print(f"  • {name.capitalize()}: {pct}%")
         if profile["detected_manifests"]:
             print(f"Manifest Files: {', '.join(profile['detected_manifests'])}")
         print("\n")

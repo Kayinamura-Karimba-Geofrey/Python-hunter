@@ -68,6 +68,8 @@ class VersionSpec:
         if not spec:
             return False
         for req in spec:
-            if req.operator in (">=", ">") and (req.version in ("1", "2", "0") or req.version.endswith(".0")):
+            if req.operator in (">=", ">") and (
+                req.version in ("1", "2", "0") or req.version.endswith(".0")
+            ):
                 return True
         return False

@@ -1,7 +1,8 @@
 """Dependency Graph Analytics Engine for depth, bloat, and Single Point of Failure (SPOF) detection."""
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Set
+from typing import Any
+
 from python_hunter.domain.dependencies.models import DependencyGraph
 
 
@@ -13,7 +14,7 @@ class GraphAnalytics:
     max_depth: int = 0
     average_depth: float = 0.0
     bloat_factor: float = 1.0  # transitive / direct
-    single_points_of_failure: List[Dict[str, Any]] = field(default_factory=list)
+    single_points_of_failure: list[dict[str, Any]] = field(default_factory=list)
 
 
 class DependencyGraphEngine:
@@ -26,10 +27,10 @@ class DependencyGraphEngine:
         transitive_count = max(0, total - direct_count)
         bloat_factor = (transitive_count / direct_count) if direct_count > 0 else 1.0
 
-        depths: List[int] = []
-        node_referrers: Dict[str, Set[str]] = {}
+        depths: list[int] = []
+        node_referrers: dict[str, set[str]] = {}
 
-        def _dfs_depth(current: str, current_depth: int, visited: Set[str]) -> None:
+        def _dfs_depth(current: str, current_depth: int, visited: set[str]) -> None:
             depths.append(current_depth)
             node = graph.nodes.get(current)
             if not node:
@@ -50,12 +51,14 @@ class DependencyGraphEngine:
         spofs = []
         for child_name, parent_set in node_referrers.items():
             if len(parent_set) >= 2:
-                spofs.append({
-                    "package": child_name,
-                    "dependents_count": len(parent_set),
-                    "dependents": sorted(parent_set),
-                    "description": f"Critical dependency {child_name} is relied upon by {len(parent_set)} upstream packages.",
-                })
+                spofs.append(
+                    {
+                        "package": child_name,
+                        "dependents_count": len(parent_set),
+                        "dependents": sorted(parent_set),
+                        "description": f"Critical dependency {child_name} is relied upon by {len(parent_set)} upstream packages.",
+                    }
+                )
 
         return GraphAnalytics(
             total_nodes=total,
@@ -64,5 +67,7 @@ class DependencyGraphEngine:
             max_depth=max_depth,
             average_depth=round(avg_depth, 2),
             bloat_factor=round(bloat_factor, 2),
-            single_points_of_failure=sorted(spofs, key=lambda x: x["dependents_count"], reverse=True),
+            single_points_of_failure=sorted(
+                spofs, key=lambda x: x["dependents_count"], reverse=True
+            ),
         )

@@ -2,10 +2,13 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, List
+
 from python_hunter.domain.dependencies.models import Dependency
 from python_hunter.domain.dependencies.semver_engine import SemVerEngine
-from python_hunter.domain.dependencies.vulnerability_intel import Advisory, VulnerabilityIntelligence
+from python_hunter.domain.dependencies.vulnerability_intel import (
+    Advisory,
+    VulnerabilityIntelligence,
+)
 
 
 class DependencyChangeType(str, Enum):
@@ -26,7 +29,7 @@ class DependencyDiffItem:
     head_version: str
     change_type: DependencyChangeType
     is_transitive: bool
-    advisories: List[Advisory] = field(default_factory=list)
+    advisories: list[Advisory] = field(default_factory=list)
     description: str = ""
 
 
@@ -39,7 +42,7 @@ class PRDependencyDiffResult:
     total_downgraded: int = 0
     introduced_vulnerabilities: int = 0
     fixed_vulnerabilities: int = 0
-    diff_items: List[DependencyDiffItem] = field(default_factory=list)
+    diff_items: list[DependencyDiffItem] = field(default_factory=list)
 
 
 class PRDependencyDiffEngine:
@@ -50,13 +53,13 @@ class PRDependencyDiffEngine:
 
     def compare_dependencies(
         self,
-        base_deps: List[Dependency],
-        head_deps: List[Dependency],
+        base_deps: list[Dependency],
+        head_deps: list[Dependency],
     ) -> PRDependencyDiffResult:
-        base_map: Dict[str, Dependency] = {d.normalized_name: d for d in base_deps}
-        head_map: Dict[str, Dependency] = {d.normalized_name: d for d in head_deps}
+        base_map: dict[str, Dependency] = {d.normalized_name: d for d in base_deps}
+        head_map: dict[str, Dependency] = {d.normalized_name: d for d in head_deps}
 
-        diff_items: List[DependencyDiffItem] = []
+        diff_items: list[DependencyDiffItem] = []
         introduced_vulns = 0
         fixed_vulns = 0
         added = 0
@@ -76,15 +79,17 @@ class PRDependencyDiffEngine:
                     introduced_vulns += 1
                     change_type = DependencyChangeType.VULNERABILITY_INTRODUCED
 
-                diff_items.append(DependencyDiffItem(
-                    package_name=head_dep.name,
-                    base_version="",
-                    head_version=head_ver,
-                    change_type=change_type,
-                    is_transitive=head_dep.is_transitive,
-                    advisories=head_advs,
-                    description=f"New dependency '{head_dep.name}' ({head_ver}) introduced in PR.",
-                ))
+                diff_items.append(
+                    DependencyDiffItem(
+                        package_name=head_dep.name,
+                        base_version="",
+                        head_version=head_ver,
+                        change_type=change_type,
+                        is_transitive=head_dep.is_transitive,
+                        advisories=head_advs,
+                        description=f"New dependency '{head_dep.name}' ({head_ver}) introduced in PR.",
+                    )
+                )
             else:
                 base_dep = base_map[norm_name]
                 base_ver = base_dep.version or "0.0.0"
@@ -101,15 +106,17 @@ class PRDependencyDiffEngine:
                         fixed_vulns += 1
                         change_type = DependencyChangeType.VULNERABILITY_FIXED
 
-                    diff_items.append(DependencyDiffItem(
-                        package_name=head_dep.name,
-                        base_version=base_ver,
-                        head_version=head_ver,
-                        change_type=change_type,
-                        is_transitive=head_dep.is_transitive,
-                        advisories=head_advs,
-                        description=f"Upgraded '{head_dep.name}' from {base_ver} to {head_ver}.",
-                    ))
+                    diff_items.append(
+                        DependencyDiffItem(
+                            package_name=head_dep.name,
+                            base_version=base_ver,
+                            head_version=head_ver,
+                            change_type=change_type,
+                            is_transitive=head_dep.is_transitive,
+                            advisories=head_advs,
+                            description=f"Upgraded '{head_dep.name}' from {base_ver} to {head_ver}.",
+                        )
+                    )
                 elif cmp < 0:
                     downgraded += 1
                     change_type = DependencyChangeType.DEPENDENCY_DOWNGRADED
@@ -117,15 +124,17 @@ class PRDependencyDiffEngine:
                         introduced_vulns += 1
                         change_type = DependencyChangeType.VULNERABILITY_INTRODUCED
 
-                    diff_items.append(DependencyDiffItem(
-                        package_name=head_dep.name,
-                        base_version=base_ver,
-                        head_version=head_ver,
-                        change_type=change_type,
-                        is_transitive=head_dep.is_transitive,
-                        advisories=head_advs,
-                        description=f"Downgraded '{head_dep.name}' from {base_ver} to {head_ver} (Potential Regression).",
-                    ))
+                    diff_items.append(
+                        DependencyDiffItem(
+                            package_name=head_dep.name,
+                            base_version=base_ver,
+                            head_version=head_ver,
+                            change_type=change_type,
+                            is_transitive=head_dep.is_transitive,
+                            advisories=head_advs,
+                            description=f"Downgraded '{head_dep.name}' from {base_ver} to {head_ver} (Potential Regression).",
+                        )
+                    )
 
         # Check REMOVED
         for norm_name, base_dep in base_map.items():
@@ -136,14 +145,16 @@ class PRDependencyDiffEngine:
                 if base_advs:
                     fixed_vulns += 1
 
-                diff_items.append(DependencyDiffItem(
-                    package_name=base_dep.name,
-                    base_version=base_ver,
-                    head_version="",
-                    change_type=DependencyChangeType.DEPENDENCY_REMOVED,
-                    is_transitive=base_dep.is_transitive,
-                    description=f"Removed dependency '{base_dep.name}' ({base_ver}).",
-                ))
+                diff_items.append(
+                    DependencyDiffItem(
+                        package_name=base_dep.name,
+                        base_version=base_ver,
+                        head_version="",
+                        change_type=DependencyChangeType.DEPENDENCY_REMOVED,
+                        is_transitive=base_dep.is_transitive,
+                        description=f"Removed dependency '{base_dep.name}' ({base_ver}).",
+                    )
+                )
 
         has_regressions = introduced_vulns > 0 or downgraded > 0
 

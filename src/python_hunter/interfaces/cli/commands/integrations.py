@@ -10,9 +10,13 @@ from python_hunter.application.services.security_app_service import SecurityAppl
 console = Console()
 
 
-def register_integrations_command(subparsers: argparse._SubParsersAction) -> None:
+def register_integrations_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the 'integrations' command group."""
-    integ = subparsers.add_parser("integrations", help="Enterprise integrations and ecosystem health")
+    integ = subparsers.add_parser(
+        "integrations", help="Enterprise integrations and ecosystem health"
+    )
     integ_sub = integ.add_subparsers(dest="integrations_action")
     integ_sub.add_parser("list", help="Display registered integrations")
     integ_sub.add_parser("status", help="Display integration health and circuit breaker state")
@@ -32,7 +36,9 @@ def run_integrations_command(args: argparse.Namespace) -> int:
             return 1
         provider = engine.registry.get(integ.provider)
         if not provider:
-            console.print(f"[bold red]Provider for {integ.provider.value} not registered.[/bold red]")
+            console.print(
+                f"[bold red]Provider for {integ.provider.value} not registered.[/bold red]"
+            )
             return 1
         healthy = provider.health_check()
         console.print(
@@ -48,7 +54,9 @@ def run_integrations_command(args: argparse.Namespace) -> int:
         table.add_column("Failure Count", style="bold red")
         for i_id, cb in engine.circuit_breakers.items():
             integ = engine.integrations.get(i_id)
-            table.add_row(i_id, integ.provider.value if integ else "unknown", cb.state, str(cb.failure_count))
+            table.add_row(
+                i_id, integ.provider.value if integ else "unknown", cb.state, str(cb.failure_count)
+            )
     else:
         table = Table(title="Enterprise Integrations Ecosystem")
         table.add_column("Integration ID", style="cyan")
@@ -57,7 +65,9 @@ def run_integrations_command(args: argparse.Namespace) -> int:
         table.add_column("Name", style="bold green")
         table.add_column("Status", style="bold blue")
         for i in engine.integrations.values():
-            table.add_row(i.integration_id, i.organization_id, i.provider.value, i.name, i.status.value)
+            table.add_row(
+                i.integration_id, i.organization_id, i.provider.value, i.name, i.status.value
+            )
 
     console.print(table)
     return 0

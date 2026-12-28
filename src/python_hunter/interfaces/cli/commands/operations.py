@@ -11,7 +11,9 @@ from python_hunter.domain.operations.scheduler import MonitoredRepository
 console = Console()
 
 
-def register_operations_commands(subparsers: argparse._SubParsersAction) -> None:
+def register_operations_commands(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register 'monitor', 'alerts', 'incidents', 'jobs', and 'health' commands."""
     monitor = subparsers.add_parser("monitor", help="Continuous security monitoring management")
     monitor_sub = monitor.add_subparsers(dest="monitor_action")
@@ -34,13 +36,17 @@ def run_monitor_command(args: argparse.Namespace) -> int:
     if action == "start":
         service.scheduler.register_repository(MonitoredRepository(repository=args.repository))
         service.scheduler.resume_monitoring(args.repository)
-        console.print(f"[bold green]Continuous security monitoring STARTED for {args.repository}.[/bold green]")
+        console.print(
+            f"[bold green]Continuous security monitoring STARTED for {args.repository}.[/bold green]"
+        )
         return 0
     if action == "stop":
         if not service.scheduler.pause_monitoring(args.repository):
             console.print(f"[bold red]{args.repository} is not being monitored.[/bold red]")
             return 1
-        console.print(f"[bold yellow]Continuous security monitoring PAUSED for {args.repository}.[/bold yellow]")
+        console.print(
+            f"[bold yellow]Continuous security monitoring PAUSED for {args.repository}.[/bold yellow]"
+        )
         return 0
 
     table = Table(title="Continuous Security Monitoring Repositories")
@@ -71,7 +77,9 @@ def run_alerts_command(args: argparse.Namespace) -> int:
     table.add_column("Title", style="bold")
     table.add_column("Status", style="magenta")
     for a in service.alert_engine.get_open_alerts():
-        table.add_row(a.alert_id, a.severity.value, a.alert_type.value, a.repository, a.title, a.status.value)
+        table.add_row(
+            a.alert_id, a.severity.value, a.alert_type.value, a.repository, a.title, a.status.value
+        )
     console.print(table)
     return 0
 

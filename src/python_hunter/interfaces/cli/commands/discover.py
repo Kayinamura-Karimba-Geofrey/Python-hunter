@@ -3,6 +3,7 @@
 import json
 import sys
 from typing import Any
+
 from python_hunter.application.use_cases.discover_project import DiscoverProjectUseCase
 from python_hunter.domain.discovery.manifest import ProjectManifest
 
@@ -13,7 +14,9 @@ def format_text_manifest(manifest: ProjectManifest) -> str:
     lines.append("\n=== Python Hunter Project Discovery ===")
     lines.append(f"Project:            {manifest.project_name}")
     lines.append(f"Root:               {manifest.root_path}")
-    lines.append(f"Project Type:       {manifest.project_type.value} (Confidence: {manifest.type_confidence:.2f})")
+    lines.append(
+        f"Project Type:       {manifest.project_type.value} (Confidence: {manifest.type_confidence:.2f})"
+    )
     lines.append(f"Package Layout:     {manifest.package_layout.value}")
     lines.append(f"Python Files:       {manifest.statistics.python_files}")
     lines.append(f"Configuration Files:{manifest.statistics.configuration_files}")

@@ -4,15 +4,14 @@ Complies with the OWASP CycloneDX 1.5 JSON specification:
 https://cyclonedx.org/docs/1.5/json/
 """
 
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from python_hunter import __version__
 from python_hunter.domain.dependencies.models import Dependency, DependencyInventory
 from python_hunter.domain.dependencies.sbom.purl import PURLHelper
 from python_hunter.domain.findings.finding import Finding
-
 
 # Curated standard SPDX license IDs for exact matching
 SPDX_LICENSE_IDS = {
@@ -53,7 +52,7 @@ class CycloneDXGenerator:
     ) -> dict[str, Any]:
         """Generate CycloneDX 1.5 JSON dictionary."""
         serial_number = f"urn:uuid:{uuid.uuid4()}"
-        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         root_purl = f"pkg:generic/{project_name}@{project_version}"
         root_bom_ref = root_purl
@@ -131,14 +130,16 @@ class CycloneDXGenerator:
                 root_depends_on.append(bom_ref)
 
         # Build CycloneDX dependencies relationship array
-        dependencies_graph.append({
-            "ref": root_bom_ref,
-            "dependsOn": sorted(set(root_depends_on)),
-        })
+        dependencies_graph.append(
+            {
+                "ref": root_bom_ref,
+                "dependsOn": sorted(set(root_depends_on)),
+            }
+        )
 
         for dep in inventory.dependencies:
-            bom_ref = norm_to_ref.get(dep.normalized_name)
-            if not bom_ref:
+            dep_ref = norm_to_ref.get(dep.normalized_name)
+            if not dep_ref:
                 continue
 
             child_names = dep.metadata.get("child_dependencies", [])
@@ -154,10 +155,12 @@ class CycloneDXGenerator:
                     child_refs.append(c_ref)
 
             if child_refs:
-                dependencies_graph.append({
-                    "ref": bom_ref,
-                    "dependsOn": sorted(set(child_refs)),
-                })
+                dependencies_graph.append(
+                    {
+                        "ref": dep_ref,
+                        "dependsOn": sorted(set(child_refs)),
+                    }
+                )
 
         bom_doc: dict[str, Any] = {
             "$schema": f"http://cyclonedx.org/schema/bom-{self.spec_version}.schema.json",
@@ -241,8 +244,12 @@ class CycloneDXGenerator:
                 "source": {"name": "Python Hunter Security Analysis"},
                 "ratings": [
                     {
-                        "severity": f.severity.value.lower() if hasattr(f.severity, "value") else str(f.severity).lower(),
-                        "score": 9.0 if f.severity.value == "CRITICAL" else (7.0 if f.severity.value == "HIGH" else 4.0),
+                        "severity": f.severity.value.lower()
+                        if hasattr(f.severity, "value")
+                        else str(f.severity).lower(),
+                        "score": 9.0
+                        if f.severity.value == "CRITICAL"
+                        else (7.0 if f.severity.value == "HIGH" else 4.0),
                     }
                 ],
                 "description": f.description,

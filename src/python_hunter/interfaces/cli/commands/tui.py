@@ -4,7 +4,7 @@ import argparse
 import sys
 
 
-def register_tui_command(subparsers: argparse._SubParsersAction) -> None:
+def register_tui_command(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Register the tui command."""
     parser = subparsers.add_parser(
         "tui", help="Launch interactive terminal dashboard to inspect findings and attack paths"

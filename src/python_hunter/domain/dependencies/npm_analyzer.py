@@ -1,13 +1,17 @@
 """NPM package, lockfile, and monorepo static analyzer."""
 
 import json
+import logging
 import os
+
 from python_hunter.domain.dependencies.models import (
     Dependency,
     DependencyInventory,
     Ecosystem,
     PackageManager,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class NPMAnalyzer:
@@ -101,7 +105,9 @@ class NPMAnalyzer:
 
             inventory.total_count = len(inventory.dependencies)
 
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Could not analyze %s, results are incomplete: %s", package_json_path, exc
+            )
 
         return inventory

@@ -141,56 +141,133 @@ def create_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("config", help="Validate and print current application configuration")
 
     # Command: discover
-    disc_parser = subparsers.add_parser("discover", help="Discover and classify local Python project structure")
-    disc_parser.add_argument("target", nargs="?", default=".", help="Target directory or Python file to discover")
+    disc_parser = subparsers.add_parser(
+        "discover", help="Discover and classify local Python project structure"
+    )
     disc_parser.add_argument(
-        "--format", choices=["text", "json"], default="text", help="Output display format (text or json)"
+        "target", nargs="?", default=".", help="Target directory or Python file to discover"
+    )
+    disc_parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="Output display format (text or json)",
     )
 
     # Command: analyze-ast
-    ast_parser = subparsers.add_parser("analyze-ast", help="Execute AST parsing and structural analysis on target project")
-    ast_parser.add_argument("target", nargs="?", default=".", help="Target directory or Python file to analyze")
+    ast_parser = subparsers.add_parser(
+        "analyze-ast", help="Execute AST parsing and structural analysis on target project"
+    )
     ast_parser.add_argument(
-        "--format", choices=["text", "json"], default="text", help="Output display format (text or json)"
+        "target", nargs="?", default=".", help="Target directory or Python file to analyze"
+    )
+    ast_parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="Output display format (text or json)",
     )
 
     # Command: analyze
-    sec_parser = subparsers.add_parser("analyze", help="Execute unified security analysis, risk scoring, and report generation")
-    sec_parser.add_argument("target", nargs="?", default=".", help="Target directory or Python file to analyze")
+    sec_parser = subparsers.add_parser(
+        "analyze", help="Execute unified security analysis, risk scoring, and report generation"
+    )
+    sec_parser.add_argument(
+        "target", nargs="?", default=".", help="Target directory or Python file to analyze"
+    )
     sec_parser.add_argument(
         "--format",
         choices=["text", "terminal", "json", "sarif", "markdown", "md", "html", "csv"],
         default="terminal",
         help="Output format (terminal, json, sarif, markdown, html, csv)",
     )
-    sec_parser.add_argument("--severity", help="Filter findings by minimum severity (CRITICAL, HIGH, MEDIUM, LOW, INFO)")
+    sec_parser.add_argument(
+        "--severity", help="Filter findings by minimum severity (CRITICAL, HIGH, MEDIUM, LOW, INFO)"
+    )
     sec_parser.add_argument("--category", help="Filter findings by security category")
     sec_parser.add_argument("--component", help="Filter findings by component/module name")
-    sec_parser.add_argument("--status", help="Filter findings by lifecycle state (NEW, EXISTING, RESOLVED, REOPENED, SUPPRESSED)")
-    sec_parser.add_argument("--confidence", help="Filter findings by confidence level (HIGH, MEDIUM, LOW)")
-    sec_parser.add_argument("--sort", choices=["risk", "severity", "confidence", "file"], default="risk", help="Sort findings by field")
+    sec_parser.add_argument(
+        "--status",
+        help="Filter findings by lifecycle state (NEW, EXISTING, RESOLVED, REOPENED, SUPPRESSED)",
+    )
+    sec_parser.add_argument(
+        "--confidence", help="Filter findings by confidence level (HIGH, MEDIUM, LOW)"
+    )
+    sec_parser.add_argument(
+        "--sort",
+        choices=["risk", "severity", "confidence", "file"],
+        default="risk",
+        help="Sort findings by field",
+    )
     sec_parser.add_argument("--limit", type=int, help="Limit maximum returned findings")
     sec_parser.add_argument("-o", "--output", help="Write report output to specified file path")
-    sec_parser.add_argument("--details", action="store_true", help="Display full evidence, attack paths, and remediation details")
-    sec_parser.add_argument("--explain-flow", action="store_true", help="Explain step-by-step interprocedural dataflow propagation")
-    sec_parser.add_argument("--show-trace", action="store_true", help="Show exact source -> intermediate -> sink trace")
-    sec_parser.add_argument("--analysis-depth", type=int, default=10, help="Maximum interprocedural call graph search depth")
-    sec_parser.add_argument("--max-paths", type=int, default=100, help="Maximum interprocedural paths to analyze")
-    sec_parser.add_argument("--max-call-depth", type=int, default=10, help="Maximum recursion/call depth limit")
-    sec_parser.add_argument("--dependencies", action="store_true", help="Perform Software Composition Analysis (SCA) dependency scan")
-    sec_parser.add_argument("--dependencies-tree", action="store_true", help="Display ascii dependency tree graph")
-    sec_parser.add_argument("--vulnerabilities", action="store_true", help="Display vulnerable dependencies and reachability traces")
-    sec_parser.add_argument("--quiet", action="store_true", help="Output concise status summary only")
-    sec_parser.add_argument("--verbose", action="store_true", help="Display analyzer timing and health execution metrics")
-    sec_parser.add_argument("--no-redact", action="store_true", help="Disable automatic secret redaction")
+    sec_parser.add_argument(
+        "--details",
+        action="store_true",
+        help="Display full evidence, attack paths, and remediation details",
+    )
+    sec_parser.add_argument(
+        "--explain-flow",
+        action="store_true",
+        help="Explain step-by-step interprocedural dataflow propagation",
+    )
+    sec_parser.add_argument(
+        "--show-trace", action="store_true", help="Show exact source -> intermediate -> sink trace"
+    )
+    sec_parser.add_argument(
+        "--analysis-depth",
+        type=int,
+        default=10,
+        help="Maximum interprocedural call graph search depth",
+    )
+    sec_parser.add_argument(
+        "--max-paths", type=int, default=100, help="Maximum interprocedural paths to analyze"
+    )
+    sec_parser.add_argument(
+        "--max-call-depth", type=int, default=10, help="Maximum recursion/call depth limit"
+    )
+    sec_parser.add_argument(
+        "--dependencies",
+        action="store_true",
+        help="Perform Software Composition Analysis (SCA) dependency scan",
+    )
+    sec_parser.add_argument(
+        "--dependencies-tree", action="store_true", help="Display ascii dependency tree graph"
+    )
+    sec_parser.add_argument(
+        "--vulnerabilities",
+        action="store_true",
+        help="Display vulnerable dependencies and reachability traces",
+    )
+    sec_parser.add_argument(
+        "--quiet", action="store_true", help="Output concise status summary only"
+    )
+    sec_parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Display analyzer timing and health execution metrics",
+    )
+    sec_parser.add_argument(
+        "--no-redact", action="store_true", help="Disable automatic secret redaction"
+    )
 
     # Command: ci
-    ci_p = subparsers.add_parser("ci", help="Run CI pipeline security analysis, baseline evaluation, and artifact generation")
+    ci_p = subparsers.add_parser(
+        "ci", help="Run CI pipeline security analysis, baseline evaluation, and artifact generation"
+    )
     ci_p.add_argument("target", nargs="?", default=".", help="Target directory to analyze")
-    ci_p.add_argument("--output-dir", default=".", help="Directory to save report artifacts (report.json, report.sarif, report.md)")
-    ci_p.add_argument("--no-artifacts", action="store_true", help="Disable report artifact files export")
+    ci_p.add_argument(
+        "--output-dir",
+        default=".",
+        help="Directory to save report artifacts (report.json, report.sarif, report.md)",
+    )
+    ci_p.add_argument(
+        "--no-artifacts", action="store_true", help="Disable report artifact files export"
+    )
     ci_p.add_argument("--quiet", action="store_true", help="Output concise status summary only")
-    ci_p.add_argument("--verbose", action="store_true", help="Display execution timing and health metrics")
+    ci_p.add_argument(
+        "--verbose", action="store_true", help="Display execution timing and health metrics"
+    )
     ci_p.add_argument("--no-redact", action="store_true", help="Disable secret redaction")
 
     # Command: gate
@@ -217,10 +294,17 @@ def create_parser() -> argparse.ArgumentParser:
     rules_info_p.add_argument("rule_id", help="Security rule ID (e.g. PYH-AST-001)")
 
     # Command: secrets
-    sec_secrets_parser = subparsers.add_parser("secrets", help="Scan for exposed secrets and credentials")
-    sec_secrets_parser.add_argument("target", nargs="?", default=".", help="Target directory or file to scan for secrets")
+    sec_secrets_parser = subparsers.add_parser(
+        "secrets", help="Scan for exposed secrets and credentials"
+    )
     sec_secrets_parser.add_argument(
-        "--format", choices=["text", "json"], default="text", help="Output display format (text or json)"
+        "target", nargs="?", default=".", help="Target directory or file to scan for secrets"
+    )
+    sec_secrets_parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="Output display format (text or json)",
     )
 
     # Command: dependencies
@@ -250,8 +334,13 @@ def create_parser() -> argparse.ArgumentParser:
     register_verify_command(subparsers)
 
     # Command: explain
-    explain_p = subparsers.add_parser("explain", help="Explain step-by-step security dataflow evidence and exploitability proof for a finding")
-    explain_p.add_argument("finding_id", nargs="?", default=None, help="Finding ID or vulnerability type to explain")
+    explain_p = subparsers.add_parser(
+        "explain",
+        help="Explain step-by-step security dataflow evidence and exploitability proof for a finding",
+    )
+    explain_p.add_argument(
+        "finding_id", nargs="?", default=None, help="Finding ID or vulnerability type to explain"
+    )
     explain_p.add_argument("--target", default=".", help="Target project path")
 
     register_scan_command(subparsers)
@@ -344,18 +433,22 @@ def run_cli(args: list[str] | None = None) -> int:
 
     if parsed_args.command == "gate":
         from python_hunter.interfaces.cli.commands.gate import run_gate_command
+
         return run_gate_command(parsed_args)
 
     if parsed_args.command == "baseline":
         from python_hunter.interfaces.cli.commands.baseline import run_baseline_command
+
         return run_baseline_command(parsed_args)
 
     if parsed_args.command == "diff":
         from python_hunter.interfaces.cli.commands.baseline import run_diff_command
+
         return run_diff_command(parsed_args)
 
     if parsed_args.command == "explain":
         from python_hunter.interfaces.cli.commands.explain import run_explain_command
+
         return run_explain_command(parsed_args)
 
     if parsed_args.command == "rules":

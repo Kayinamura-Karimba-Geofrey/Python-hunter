@@ -10,7 +10,7 @@ from python_hunter.application.services.security_app_service import SecurityAppl
 console = Console()
 
 
-def register_org_command(subparsers: argparse._SubParsersAction) -> None:
+def register_org_command(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Register the 'org' command group."""
     org = subparsers.add_parser("org", help="Enterprise organization and governance management")
     org_sub = org.add_subparsers(dest="org_action")
@@ -48,7 +48,9 @@ def run_org_command(args: argparse.Namespace) -> int:
         table.add_column("Environment", style="yellow")
         table.add_column("Criticality", style="bold red")
         for p in service.projects.values():
-            table.add_row(p.project_id, p.name, p.owner_team_id, p.environment.value, p.criticality.value)
+            table.add_row(
+                p.project_id, p.name, p.owner_team_id, p.environment.value, p.criticality.value
+            )
     elif action == "approvals":
         table = Table(title="Security Approvals Governance Queue")
         table.add_column("Approval ID", style="cyan")
@@ -58,7 +60,11 @@ def run_org_command(args: argparse.Namespace) -> int:
         table.add_column("Status", style="bold blue")
         for a in service.governance_engine.approvals.values():
             table.add_row(
-                a.approval_id, a.action_type, a.requester_user_id, a.approver_user_id or "Pending", a.status.value
+                a.approval_id,
+                a.action_type,
+                a.requester_user_id,
+                a.approver_user_id or "Pending",
+                a.status.value,
             )
     else:
         table = Table(title="Enterprise Organizations")

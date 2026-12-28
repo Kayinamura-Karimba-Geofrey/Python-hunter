@@ -15,26 +15,63 @@ from python_hunter.domain.malware.cleaners.polinrider_cleaner import PolinRiderC
 RULE = "==========================================================\n"
 
 
-def register_clean_command(subparsers: argparse._SubParsersAction) -> None:
+def register_clean_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the 'clean' command."""
-    clean_parser = subparsers.add_parser("clean", help="Disinfect repository from malware threats (e.g. PolinRider / TasksJacker)")
-    clean_parser.add_argument("target", nargs="?", default=".", help="Target repository directory or remote Git URL to disinfect")
-    clean_parser.add_argument("--branch", default="", help="Git branch to clone/disinfect (for remote repositories)")
-    clean_parser.add_argument("--dest", default="", help="Local destination directory when disinfecting a remote repository")
-    clean_parser.add_argument("--create-pr", action="store_true", help="Automatically push changes and open a GitHub remediation Pull Request")
-    clean_parser.add_argument("--threat", choices=["all", "polinrider"], default="all", help="Specific malware threat to clean (default: all)")
-    clean_parser.add_argument(
-        "--format", choices=["terminal", "json"], default="terminal", help="Output display format (terminal or json)"
+    clean_parser = subparsers.add_parser(
+        "clean", help="Disinfect repository from malware threats (e.g. PolinRider / TasksJacker)"
     )
-    clean_parser.add_argument("--timeout", type=int, default=None, help="Wall-clock timeout in seconds for repository clone")
     clean_parser.add_argument(
-        "--idle-timeout", type=int, default=None, help="Inactivity timeout in seconds before aborting stalled git clone"
+        "target",
+        nargs="?",
+        default=".",
+        help="Target repository directory or remote Git URL to disinfect",
+    )
+    clean_parser.add_argument(
+        "--branch", default="", help="Git branch to clone/disinfect (for remote repositories)"
+    )
+    clean_parser.add_argument(
+        "--dest",
+        default="",
+        help="Local destination directory when disinfecting a remote repository",
+    )
+    clean_parser.add_argument(
+        "--create-pr",
+        action="store_true",
+        help="Automatically push changes and open a GitHub remediation Pull Request",
+    )
+    clean_parser.add_argument(
+        "--threat",
+        choices=["all", "polinrider"],
+        default="all",
+        help="Specific malware threat to clean (default: all)",
+    )
+    clean_parser.add_argument(
+        "--format",
+        choices=["terminal", "json"],
+        default="terminal",
+        help="Output display format (terminal or json)",
+    )
+    clean_parser.add_argument(
+        "--timeout",
+        type=int,
+        default=None,
+        help="Wall-clock timeout in seconds for repository clone",
+    )
+    clean_parser.add_argument(
+        "--idle-timeout",
+        type=int,
+        default=None,
+        help="Inactivity timeout in seconds before aborting stalled git clone",
     )
 
 
 def run_clean_command(args: argparse.Namespace) -> int:
     target_input = args.target.strip()
-    is_remote = target_input.startswith(("http://", "https://", "git@")) or target_input.endswith(".git")
+    is_remote = target_input.startswith(("http://", "https://", "git@")) or target_input.endswith(
+        ".git"
+    )
     local_path = target_input
     scan_target = None
 
@@ -50,12 +87,17 @@ def run_clean_command(args: argparse.Namespace) -> int:
             if error:
                 sys.stderr.write(error)
                 return 1
-            sys.stderr.write(f"Notice: Destination directory '{dest_dir}' already exists. Disinfecting existing files...\n")
+            sys.stderr.write(
+                f"Notice: Destination directory '{dest_dir}' already exists. Disinfecting existing files...\n"
+            )
             local_path = dest_dir
         else:
             try:
                 local_path = RepositoryManager().acquire_target(
-                    scan_target, dest_dir=dest_dir, timeout=args.timeout, idle_timeout=args.idle_timeout
+                    scan_target,
+                    dest_dir=dest_dir,
+                    timeout=args.timeout,
+                    idle_timeout=args.idle_timeout,
                 )
             except Exception as e:
                 sys.stderr.write(f"Error: Failed to clone repository '{target_input}': {e}\n")
@@ -92,7 +134,9 @@ def run_clean_command(args: argparse.Namespace) -> int:
             sys.stdout.write("\nNext Steps to Push Cleaned Repository:\n")
             sys.stdout.write(f"  cd {local_path}\n")
             sys.stdout.write("  git status\n")
-            sys.stdout.write('  git commit -am "chore(security): disinfect PolinRider malware artifacts"\n')
+            sys.stdout.write(
+                '  git commit -am "chore(security): disinfect PolinRider malware artifacts"\n'
+            )
             sys.stdout.write("  git push\n")
     sys.stdout.write(RULE)
     return 0 if cleanup.success else 1
@@ -140,9 +184,13 @@ def _render_cleanup(cleanup: Any, target_input: str, local_path: str, is_remote:
     out.write(f"Status            : {'DISINFECTED' if has_action else 'NO THREATS FOUND'}\n")
     out.write(RULE)
     if cleanup.tasks_sanitized:
-        out.write(f" [✓] Disinfected tasks.json ({cleanup.tasks_sanitized} malicious tasks removed)\n")
+        out.write(
+            f" [✓] Disinfected tasks.json ({cleanup.tasks_sanitized} malicious tasks removed)\n"
+        )
     if cleanup.settings_sanitized:
-        out.write(f" [✓] Sanitized settings.json ({cleanup.settings_sanitized} settings adjusted)\n")
+        out.write(
+            f" [✓] Sanitized settings.json ({cleanup.settings_sanitized} settings adjusted)\n"
+        )
     if cleanup.droppers_deleted:
         out.write(f" [-] Deleted droppers: {', '.join(cleanup.droppers_deleted)}\n")
     if cleanup.trojan_fonts_deleted:
@@ -158,7 +206,9 @@ def _render_cleanup(cleanup: Any, target_input: str, local_path: str, is_remote:
     return has_action
 
 
-def _create_remediation_pr(cleanup: Any, local_path: str, metadata: dict[str, Any], base_branch: str) -> None:
+def _create_remediation_pr(
+    cleanup: Any, local_path: str, metadata: dict[str, Any], base_branch: str
+) -> None:
     sys.stdout.write("\n[*] Creating GitHub Remediation Pull Request ...\n")
     sys.stdout.flush()
     pr_branch = f"fix/security-disinfection-{int(time.time())}"
@@ -223,5 +273,7 @@ def _create_remediation_pr(cleanup: Any, local_path: str, metadata: dict[str, An
     if pr_url:
         sys.stdout.write(f" [✓] Created Pull Request: {pr_url}\n")
     else:
-        compare_url = f"https://github.com/{owner}/{repo}/compare/{base_branch}...{pr_branch}?expand=1"
+        compare_url = (
+            f"https://github.com/{owner}/{repo}/compare/{base_branch}...{pr_branch}?expand=1"
+        )
         sys.stdout.write(f" [✓] Open Pull Request via URL: {compare_url}\n")

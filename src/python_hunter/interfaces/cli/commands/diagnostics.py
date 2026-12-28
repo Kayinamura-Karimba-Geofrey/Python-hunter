@@ -13,10 +13,13 @@ from python_hunter.interfaces.lsp.analyzer import LSPSecurityAnalyzer
 from python_hunter.interfaces.lsp.protocol import path_to_uri
 
 
-def register_diagnostics_command(subparsers: argparse._SubParsersAction) -> None:
+def register_diagnostics_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the diagnostics command."""
     parser = subparsers.add_parser(
-        "diagnostics", help="Emit security diagnostics in editor-friendly formats (gcc, lsp, codeclimate, rdjson)"
+        "diagnostics",
+        help="Emit security diagnostics in editor-friendly formats (gcc, lsp, codeclimate, rdjson)",
     )
     _configure_parser(parser)
 
@@ -64,13 +67,29 @@ def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
         files_to_scan = [target_path]
     elif os.path.isdir(target_path):
         for root, dirs, files in os.walk(target_path):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("venv", ".venv", "node_modules", "dist", "build", "__pycache__")]
+            dirs[:] = [
+                d
+                for d in dirs
+                if not d.startswith(".")
+                and d not in ("venv", ".venv", "node_modules", "dist", "build", "__pycache__")
+            ]
             for f in files:
                 ext = os.path.splitext(f)[1].lower()
                 name = f.lower()
-                if (
-                    ext in (".py", ".pyw", ".pyi", ".json", ".toml", ".yml", ".yaml", ".env")
-                    or name in ("requirements.txt", "requirements-dev.txt", "package.json", "pyproject.toml")
+                if ext in (
+                    ".py",
+                    ".pyw",
+                    ".pyi",
+                    ".json",
+                    ".toml",
+                    ".yml",
+                    ".yaml",
+                    ".env",
+                ) or name in (
+                    "requirements.txt",
+                    "requirements-dev.txt",
+                    "package.json",
+                    "pyproject.toml",
                 ):
                     files_to_scan.append(os.path.join(root, f))
     else:
@@ -87,7 +106,8 @@ def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
         try:
             with open(file_path, encoding="utf-8", errors="replace") as f:
                 content = f.read()
-        except Exception:
+        except Exception as exc:
+            sys.stderr.write(f"Warning: could not read {file_path}, not checked: {exc}\n")
             continue
 
         diags = analyzer.analyze_document(uri, content)
@@ -104,7 +124,11 @@ def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
     if parsed.format == "gcc":
         # Standard GCC format: path:line:col: severity: [code] message
         for file_path, diags in all_diagnostics_by_file.items():
-            rel_path = os.path.relpath(file_path, os.getcwd()) if file_path.startswith(os.getcwd()) else file_path
+            rel_path = (
+                os.path.relpath(file_path, os.getcwd())
+                if file_path.startswith(os.getcwd())
+                else file_path
+            )
             for d in diags:
                 r = d.get("range", {})
                 start = r.get("start", {})
@@ -133,13 +157,19 @@ def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
         # CodeClimate / GitLab format
         issues = []
         for file_path, diags in all_diagnostics_by_file.items():
-            rel_path = os.path.relpath(file_path, os.getcwd()) if file_path.startswith(os.getcwd()) else file_path
+            rel_path = (
+                os.path.relpath(file_path, os.getcwd())
+                if file_path.startswith(os.getcwd())
+                else file_path
+            )
             for d in diags:
                 r = d.get("range", {})
                 start = r.get("start", {})
                 line = start.get("line", 0) + 1
                 sev_code = d.get("severity", 2)
-                severity_str = "critical" if sev_code == 1 else "major" if sev_code == 2 else "minor"
+                severity_str = (
+                    "critical" if sev_code == 1 else "major" if sev_code == 2 else "minor"
+                )
                 issues.append(
                     {
                         "description": d.get("message", "").splitlines()[0],
@@ -159,7 +189,11 @@ def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
         # Reviewdog Diagnostic JSON format
         diagnostics_list = []
         for file_path, diags in all_diagnostics_by_file.items():
-            rel_path = os.path.relpath(file_path, os.getcwd()) if file_path.startswith(os.getcwd()) else file_path
+            rel_path = (
+                os.path.relpath(file_path, os.getcwd())
+                if file_path.startswith(os.getcwd())
+                else file_path
+            )
             for d in diags:
                 r = d.get("range", {})
                 start = r.get("start", {})
@@ -182,7 +216,10 @@ def run_diagnostics_command(args: list[str] | argparse.Namespace) -> int:
         sys.stdout.write(
             json.dumps(
                 {
-                    "source": {"name": "python-hunter", "url": "https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter"},
+                    "source": {
+                        "name": "python-hunter",
+                        "url": "https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter",
+                    },
                     "diagnostics": diagnostics_list,
                 },
                 indent=2,

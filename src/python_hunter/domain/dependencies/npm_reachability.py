@@ -7,7 +7,9 @@ from python_hunter.domain.ir.models import SecurityIR
 class NPMReachabilityAnalyzer:
     """Traces JavaScript/TypeScript imports against installed NPM dependencies."""
 
-    def analyze_reachability(self, ir: SecurityIR, inventory: DependencyInventory) -> dict[str, bool]:
+    def analyze_reachability(
+        self, ir: SecurityIR, inventory: DependencyInventory
+    ) -> dict[str, bool]:
         """Determine reachability status (imported vs unreferenced) for installed NPM packages."""
         imported_packages = set()
 

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List, Optional
+
 from python_hunter.domain.dependencies.models import Dependency, DependencyGraph
 from python_hunter.domain.dependencies.vulnerability_intel import Advisory
 from python_hunter.domain.semantics.program_model import ProgramFunction, ProgramModel
@@ -23,7 +23,7 @@ class ReachabilityResult:
     advisory_id: str
     is_reachable: bool
     confidence: ReachabilityConfidence
-    call_trace: List[str] = field(default_factory=list)
+    call_trace: list[str] = field(default_factory=list)
     entry_point: str = ""
     target_vulnerable_function: str = ""
     evidence_summary: str = ""
@@ -32,14 +32,14 @@ class ReachabilityResult:
 class ReachabilityEngine:
     """Performs static function-level reachability verification from application entrypoints to vulnerable dependency APIs."""
 
-    def __init__(self, program_model: Optional[ProgramModel] = None) -> None:
+    def __init__(self, program_model: ProgramModel | None = None) -> None:
         self.program_model = program_model
 
     def evaluate_reachability(
         self,
         dependency: Dependency,
         advisory: Advisory,
-        graph: Optional[DependencyGraph] = None,
+        graph: DependencyGraph | None = None,
     ) -> ReachabilityResult:
         pkg_name = dependency.name.lower()
         vuln_funcs = advisory.vulnerable_functions or []
@@ -55,8 +55,8 @@ class ReachabilityEngine:
             )
 
         all_funcs = self.program_model.all_functions()
-        import_matches: List[ProgramFunction] = []
-        direct_call_trace: List[str] = []
+        import_matches: list[ProgramFunction] = []
+        direct_call_trace: list[str] = []
 
         # 1. Search for imports or usage of the dependency package in application code
         for func in all_funcs:
@@ -80,7 +80,7 @@ class ReachabilityEngine:
         endpoint_entrypoints = [f for f in import_matches if f.is_endpoint_handler]
         if endpoint_entrypoints:
             ep = endpoint_entrypoints[0]
-            trace = [ep.qualified_name] + direct_call_trace
+            trace = [ep.qualified_name, *direct_call_trace]
             return ReachabilityResult(
                 package_name=dependency.name,
                 version=dependency.version,
@@ -101,7 +101,7 @@ class ReachabilityEngine:
             advisory_id=advisory.identifier,
             is_reachable=True,
             confidence=ReachabilityConfidence.HIGH,
-            call_trace=[app_caller.qualified_name] + direct_call_trace,
+            call_trace=[app_caller.qualified_name, *direct_call_trace],
             entry_point=app_caller.qualified_name,
             target_vulnerable_function=vuln_funcs[0] if vuln_funcs else "package_api",
             evidence_summary=f"High reachability trace: Application function [{app_caller.qualified_name}] invokes package '{dependency.name}'.",
