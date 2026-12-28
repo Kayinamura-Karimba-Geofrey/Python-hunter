@@ -1,11 +1,20 @@
 """PythonLanguageAdapter Implementation."""
 
+import logging
 import os
-from typing import Any, Dict, List
+from typing import Any
+
 from python_hunter.domain.ir.models import SecurityIR
 from python_hunter.domain.language.adapter import LanguageAdapter
-from python_hunter.domain.language.models import AnalyzerCapability, Language, LanguageCapabilities, LanguageMetadata
+from python_hunter.domain.language.models import (
+    AnalyzerCapability,
+    Language,
+    LanguageCapabilities,
+    LanguageMetadata,
+)
 from python_hunter.domain.language.parser_provider import ParserProvider
+
+logger = logging.getLogger(__name__)
 
 
 class PythonLanguageAdapter(LanguageAdapter):
@@ -52,12 +61,15 @@ class PythonLanguageAdapter(LanguageAdapter):
             return False
         if os.path.isfile(workspace_path):
             return workspace_path.endswith((".py", ".pyw"))
-        for root, _, files in os.walk(workspace_path):
-            if any(f.endswith(".py") or f in ("requirements.txt", "pyproject.toml", "setup.py") for f in files):
+        for _, _, files in os.walk(workspace_path):
+            if any(
+                f.endswith(".py") or f in ("requirements.txt", "pyproject.toml", "setup.py")
+                for f in files
+            ):
                 return True
         return False
 
-    def parse(self, file_path: str) -> Dict[str, Any]:
+    def parse(self, file_path: str) -> dict[str, Any]:
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
                 code = f.read()
@@ -66,7 +78,7 @@ class PythonLanguageAdapter(LanguageAdapter):
         except Exception:
             return {"file_path": file_path, "ast": None, "is_partial": True}
 
-    def analyze(self, workspace_path: str) -> List[Dict[str, Any]]:
+    def analyze(self, workspace_path: str) -> list[dict[str, Any]]:
         findings = []
         for root, _, files in os.walk(workspace_path):
             for file_name in files:
@@ -75,7 +87,7 @@ class PythonLanguageAdapter(LanguageAdapter):
                     findings.extend(self._analyze_file(full_path))
         return findings
 
-    def _analyze_file(self, file_path: str) -> List[Dict[str, Any]]:
+    def _analyze_file(self, file_path: str) -> list[dict[str, Any]]:
         findings = []
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
@@ -85,23 +97,25 @@ class PythonLanguageAdapter(LanguageAdapter):
             for idx, line in enumerate(lines, 1):
                 if "os.system(" in line or "subprocess.call(" in line:
                     if not line.strip().startswith("#"):
-                        findings.append({
-                            "rule_id": "PYH-PY-001",
-                            "title": "Python OS Command Invocation",
-                            "severity": "HIGH",
-                            "confidence": "HIGH",
-                            "risk_score": 8.0,
-                            "file_path": file_path,
-                            "line_number": idx,
-                            "code_snippet": line.strip(),
-                            "cwe": "CWE-78",
-                            "owasp": "A03:2021-Injection",
-                            "remediation": "Avoid subprocess shell execution.",
-                            "language": "python",
-                            "framework": "Python Core",
-                        })
-        except Exception:
-            pass
+                        findings.append(
+                            {
+                                "rule_id": "PYH-PY-001",
+                                "title": "Python OS Command Invocation",
+                                "severity": "HIGH",
+                                "confidence": "HIGH",
+                                "risk_score": 8.0,
+                                "file_path": file_path,
+                                "line_number": idx,
+                                "code_snippet": line.strip(),
+                                "cwe": "CWE-78",
+                                "owasp": "A03:2021-Injection",
+                                "remediation": "Avoid subprocess shell execution.",
+                                "language": "python",
+                                "framework": "Python Core",
+                            }
+                        )
+        except Exception as exc:
+            logger.warning("Analysis of %s is incomplete: %s", file_path, exc)
         return findings
 
     def build_ir(self, workspace_path: str) -> SecurityIR:

@@ -2,7 +2,15 @@
 
 import re
 from dataclasses import dataclass
-from python_hunter.domain.ir.models import IRCall, IRDataFlowEdge, IRFunction, IRLocation, IRSymbol, SecurityIR
+
+from python_hunter.domain.ir.models import (
+    IRCall,
+    IRDataFlowEdge,
+    IRFunction,
+    IRLocation,
+    IRSymbol,
+    SecurityIR,
+)
 from python_hunter.domain.language.models import Language
 
 
@@ -23,7 +31,9 @@ class JSParser:
         r"(?:async\s+)?function\s*([a-zA-Z0-9_$]*)\s*\(([^)]*)\)|(?:const|let|var)\s+([a-zA-Z0-9_$]+)\s*=\s*(?:async\s+)?\(([^)]*)\)\s*=>|([a-zA-Z0-9_$]+)\s*\(([^)]*)\)\s*\{"
     )
     CALL_REGEX = re.compile(r"([a-zA-Z0-9_$.]+)\s*\(([^)]*)\)")
-    IMPORT_REGEX = re.compile(r"(?:import\s+.*?\s+from\s+['\"]([^'\"]+)['\"]|require\s*\(\s*['\"]([^'\"]+)['\"]\s*\))")
+    IMPORT_REGEX = re.compile(
+        r"(?:import\s+.*?\s+from\s+['\"]([^'\"]+)['\"]|require\s*\(\s*['\"]([^'\"]+)['\"]\s*\))"
+    )
 
     def parse_file(self, file_path: str, content: str) -> list[JSNode]:
         nodes = []

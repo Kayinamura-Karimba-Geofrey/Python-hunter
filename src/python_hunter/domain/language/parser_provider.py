@@ -1,8 +1,8 @@
 """ParserProvider abstraction for static syntax parsing with failure isolation."""
 
-from dataclasses import dataclass, field
-from typing import Any, List, Optional
 import ast
+from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -17,9 +17,9 @@ class ParseDiagnostic:
 @dataclass
 class ParseResult:
     file_path: str
-    ast: Optional[Any]
+    ast: Any
     is_partial: bool
-    diagnostics: List[ParseDiagnostic] = field(default_factory=list)
+    diagnostics: list[ParseDiagnostic] = field(default_factory=list)
 
 
 class ParserProvider:
@@ -42,12 +42,14 @@ class ParserProvider:
             )
             # Partial recovery: try line-by-line function/class Regex extraction if AST parsing fails
             partial_ast = {"type": "PartialPythonAST", "raw_content": code}
-            return ParseResult(file_path=file_path, ast=partial_ast, is_partial=True, diagnostics=diagnostics)
+            return ParseResult(
+                file_path=file_path, ast=partial_ast, is_partial=True, diagnostics=diagnostics
+            )
 
     @staticmethod
     def parse_generic_structural(code: str, file_path: str, language: str) -> ParseResult:
         """Generic structural AST fallback parser for C/C++/Java/Go/Rust/PHP/Ruby."""
-        diagnostics = []
+        diagnostics: list[ParseDiagnostic] = []
         lines = code.splitlines()
         nodes = []
 
@@ -56,11 +58,33 @@ class ParserProvider:
             # Simple fault-tolerant regex/tokenizer extraction
             if trimmed.startswith("//") or trimmed.startswith("#") or trimmed.startswith("/*"):
                 continue
-            if "class " in trimmed or "struct " in trimmed or "interface " in trimmed or "trait " in trimmed or "package " in trimmed or "namespace " in trimmed:
+            if (
+                "class " in trimmed
+                or "struct " in trimmed
+                or "interface " in trimmed
+                or "trait " in trimmed
+                or "package " in trimmed
+                or "namespace " in trimmed
+            ):
                 nodes.append({"type": "StructureDeclaration", "line": idx, "code": trimmed})
-            elif "func " in trimmed or "def " in trimmed or "public " in trimmed or "private " in trimmed or "fn " in trimmed or "function " in trimmed or "void " in trimmed or "int " in trimmed:
+            elif (
+                "func " in trimmed
+                or "def " in trimmed
+                or "public " in trimmed
+                or "private " in trimmed
+                or "fn " in trimmed
+                or "function " in trimmed
+                or "void " in trimmed
+                or "int " in trimmed
+            ):
                 nodes.append({"type": "FunctionDeclaration", "line": idx, "code": trimmed})
-            elif "import " in trimmed or "use " in trimmed or "#include" in trimmed or "require" in trimmed or "include_once" in trimmed:
+            elif (
+                "import " in trimmed
+                or "use " in trimmed
+                or "#include" in trimmed
+                or "require" in trimmed
+                or "include_once" in trimmed
+            ):
                 nodes.append({"type": "ImportDeclaration", "line": idx, "code": trimmed})
 
         generic_ast = {
@@ -69,4 +93,6 @@ class ParserProvider:
             "declarations": nodes,
             "total_lines": len(lines),
         }
-        return ParseResult(file_path=file_path, ast=generic_ast, is_partial=False, diagnostics=diagnostics)
+        return ParseResult(
+            file_path=file_path, ast=generic_ast, is_partial=False, diagnostics=diagnostics
+        )

@@ -1,26 +1,31 @@
 """Polyglot Security Analysis Engine orchestrating language detection, analyzer execution, finding normalization, and monorepo discovery."""
 
+import logging
 import os
-from typing import Any, Dict, List, Optional
-from python_hunter.domain.analysis.monorepo import CrossLanguageCorrelationEngine, MonorepoDiscoveryEngine
+from typing import Any
+
+from python_hunter.domain.analysis.monorepo import (
+    CrossLanguageCorrelationEngine,
+    MonorepoDiscoveryEngine,
+)
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.language.detector import LanguageDetector, LanguageProfile
 from python_hunter.domain.language.models import Language
 from python_hunter.domain.language.registry import LanguageRegistry
 
+logger = logging.getLogger(__name__)
+
 
 class PolyglotSecurityAnalysisEngine:
     """Orchestrates detection, analysis, normalization, and correlation across all 13 supported programming languages."""
 
-    def __init__(self, registry: Optional[LanguageRegistry] = None) -> None:
+    def __init__(self, registry: LanguageRegistry | None = None) -> None:
         self.registry = registry or LanguageRegistry()
         self.detector = LanguageDetector()
 
     def analyze_workspace(
-        self,
-        workspace_path: str,
-        specified_language: Optional[str] = None
-    ) -> Dict[str, Any]:
+        self, workspace_path: str, specified_language: str | None = None
+    ) -> dict[str, Any]:
         """Runs multi-language security analysis on target workspace."""
         if not os.path.exists(workspace_path):
             raise FileNotFoundError(f"Target workspace path '{workspace_path}' does not exist.")
@@ -49,7 +54,7 @@ class PolyglotSecurityAnalysisEngine:
             if python_adapter:
                 active_adapters.append(python_adapter)
 
-        raw_findings: List[Dict[str, Any]] = []
+        raw_findings: list[dict[str, Any]] = []
         analyzers_run = []
 
         # 3. Execute language analyzers
@@ -57,16 +62,20 @@ class PolyglotSecurityAnalysisEngine:
             try:
                 analyzer_findings = adapter.analyze(workspace_path)
                 raw_findings.extend(analyzer_findings)
-                analyzers_run.append({
-                    "language": adapter.language.value,
-                    "metadata": adapter.metadata.display_name,
-                    "findings_count": len(analyzer_findings)
-                })
-            except Exception:
-                pass
+                analyzers_run.append(
+                    {
+                        "language": adapter.language.value,
+                        "metadata": adapter.metadata.display_name,
+                        "findings_count": len(analyzer_findings),
+                    }
+                )
+            except Exception as exc:
+                logger.warning(
+                    "%s analyzer failed, its findings are missing: %s", adapter.language.value, exc
+                )
 
         # 4. Normalize findings to unified Finding model
-        normalized_findings: List[Finding] = self._normalize_findings(raw_findings)
+        normalized_findings: list[Finding] = self._normalize_findings(raw_findings)
 
         # 5. Perform Cross-Language Correlation
         correlations = CrossLanguageCorrelationEngine.correlate_findings(normalized_findings)
@@ -77,18 +86,19 @@ class PolyglotSecurityAnalysisEngine:
                 "total_files": profile.total_files,
                 "total_lines": profile.total_lines,
                 "percentages": profile.percentage_by_files,
-                "detected_manifests": profile.detected_manifests
+                "detected_manifests": profile.detected_manifests,
             },
             "monorepo_sub_projects_count": len(sub_projects),
             "analyzers_run": analyzers_run,
             "total_raw_findings": len(raw_findings),
             "normalized_findings": normalized_findings,
-            "cross_language_correlations": correlations
+            "cross_language_correlations": correlations,
         }
 
-    def _normalize_findings(self, raw_findings: List[Dict[str, Any]]) -> List[Finding]:
+    def _normalize_findings(self, raw_findings: list[dict[str, Any]]) -> list[Finding]:
         """Maps raw analyzer dictionaries to standard Python Hunter Finding models."""
         from python_hunter.domain.common.enums import Category, Confidence, Severity
+
         normalized = []
         seen_keys = set()
 
@@ -123,7 +133,7 @@ class PolyglotSecurityAnalysisEngine:
                 category=Category.CODE_SECURITY,
                 description=rf.get("description", rf.get("title", "")),
                 file_path=file_path,
-                location=None
+                location=None,
             )
             normalized.append(finding)
         return normalized

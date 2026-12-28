@@ -1,6 +1,8 @@
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
+
 if TYPE_CHECKING:
     from python_hunter.domain.ir.models import SecurityIR
 from python_hunter.domain.language.models import Language, LanguageCapabilities, LanguageMetadata
@@ -40,37 +42,37 @@ class LanguageAdapter(ABC):
         """Detect if this language is present in the workspace."""
 
     @abstractmethod
-    def parse(self, file_path: str) -> Dict[str, Any]:
+    def parse(self, file_path: str) -> dict[str, Any]:
         """Parse source file into AST representation."""
 
     @abstractmethod
-    def analyze(self, workspace_path: str) -> List[Dict[str, Any]]:
+    def analyze(self, workspace_path: str) -> list[dict[str, Any]]:
         """Run security rules analysis on target workspace for this language."""
 
     @abstractmethod
     def build_ir(self, workspace_path: str) -> SecurityIR:
         """Build Universal Security IR for this language."""
 
-    def build_cfg(self, file_path: str) -> Optional[Any]:
+    def build_cfg(self, file_path: str) -> Any | None:
         """Build Control Flow Graph for file if supported."""
         return None
 
-    def build_call_graph(self, workspace_path: str) -> Optional[Any]:
+    def build_call_graph(self, workspace_path: str) -> Any | None:
         """Build Call Graph for workspace if supported."""
         return None
 
-    def extract_symbols(self, file_path: str) -> List[Dict[str, Any]]:
+    def extract_symbols(self, file_path: str) -> list[dict[str, Any]]:
         """Extract functions, classes, and variable symbols."""
         return []
 
-    def extract_imports(self, file_path: str) -> List[str]:
+    def extract_imports(self, file_path: str) -> list[str]:
         """Extract imported packages / modules."""
         return []
 
-    def extract_endpoints(self, file_path: str) -> List[Dict[str, Any]]:
+    def extract_endpoints(self, file_path: str) -> list[dict[str, Any]]:
         """Extract HTTP/RPC API endpoint routes."""
         return []
 
-    def extract_security_boundaries(self, workspace_path: str) -> List[Dict[str, Any]]:
+    def extract_security_boundaries(self, workspace_path: str) -> list[dict[str, Any]]:
         """Extract authentication/authorization security trust boundaries."""
         return []

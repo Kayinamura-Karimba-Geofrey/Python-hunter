@@ -2,7 +2,7 @@
 
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List
+
 from python_hunter.domain.language.models import Language
 
 
@@ -10,11 +10,11 @@ from python_hunter.domain.language.models import Language
 class LanguageProfile:
     total_files: int = 0
     total_lines: int = 0
-    file_counts: Dict[Language, int] = field(default_factory=dict)
-    line_counts: Dict[Language, int] = field(default_factory=dict)
-    percentage_by_files: Dict[str, float] = field(default_factory=dict)
-    percentage_by_lines: Dict[str, float] = field(default_factory=dict)
-    detected_manifests: List[str] = field(default_factory=list)
+    file_counts: dict[Language, int] = field(default_factory=dict)
+    line_counts: dict[Language, int] = field(default_factory=dict)
+    percentage_by_files: dict[str, float] = field(default_factory=dict)
+    percentage_by_lines: dict[str, float] = field(default_factory=dict)
+    detected_manifests: list[str] = field(default_factory=list)
 
 
 EXTENSION_MAP = {
@@ -84,9 +84,9 @@ class LanguageDetector:
 
     @staticmethod
     def detect_workspace_languages(workspace_path: str) -> LanguageProfile:
-        file_counts: Dict[Language, int] = {}
-        line_counts: Dict[Language, int] = {}
-        detected_manifests: List[str] = []
+        file_counts: dict[Language, int] = {}
+        line_counts: dict[Language, int] = {}
+        detected_manifests: list[str] = []
         total_files = 0
         total_lines = 0
 
