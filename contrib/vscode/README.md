@@ -24,8 +24,10 @@ Official Visual Studio Code extension for **Python Hunter** — Real-Time SAST, 
 Ensure `python-hunter` is installed in your Python environment or PATH:
 
 ```bash
-pip install python-hunter
+pip install git+https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter.git
 ```
+
+Do not run `pip install python-hunter`: that name on PyPI belongs to an unrelated project.
 
 Verify that the LSP command is operational:
 

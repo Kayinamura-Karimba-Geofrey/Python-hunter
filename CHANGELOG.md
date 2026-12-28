@@ -2,7 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First release. Python Hunter is alpha software; see the project status table in the [README](README.md#project-status).
+First release, published on PyPI as `python-hunter-security`. Python Hunter is alpha software; see the project status table in the [README](README.md#project-status).
 
 ### Included
 
