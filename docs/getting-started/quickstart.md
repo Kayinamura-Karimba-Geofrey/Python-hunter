@@ -77,7 +77,7 @@ python-hunter fix . --dry-run
 python-hunter fix .
 
 # Open an automated GitHub Remediation Pull Request directly
-python-hunter fix https://github.com/org/repo --create-pr --branch main
+python-hunter fix . --create-pr --branch main   # run inside a clone whose origin is on GitHub
 ```
 
 ---

@@ -89,7 +89,9 @@ The operations engine manages continuous monitoring and automated incident workf
 
 ## 4. Ecosystem Integrations (`integrations`)
 
-Python Hunter connects directly to standard enterprise tooling:
+> **Status: not yet implemented.** The `integrations` command lists the providers below and reports their configuration, but the providers do not yet send anything: Jira, Slack, Teams, webhook and SIEM delivery report success without contacting the service. The descriptions below are the intended behavior.
+
+Planned connections:
 
 * **Ticketing & Issue Tracking**: Automatically opens prioritized issues in **Jira** or **GitHub Issues** with reproducible reproduction steps and suggested code patches.
 * **ChatOps & Alerting**: Pushes real-time alerts to **Slack** or **Microsoft Teams** channels when critical vulnerabilities are introduced into protected branches.

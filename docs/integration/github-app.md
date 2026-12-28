@@ -9,7 +9,7 @@ This guide covers registering and configuring a GitHub App to enable automated r
 1. Go to **GitHub Settings → Developer Settings → GitHub Apps → New GitHub App**.
 2. Set the basic configuration:
    * **GitHub App name**: `Python Hunter Security Platform` (or custom name)
-   * **Homepage URL**: `https://github.com/your-org/python-hunter`
+   * **Homepage URL**: `https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter`
    * **Webhook URL**: `https://your-domain.com/api/v1/github/webhook` (or leave inactive for polling mode)
    * **Webhook secret**: Generate a secure random token (`openssl rand -hex 20`).
 

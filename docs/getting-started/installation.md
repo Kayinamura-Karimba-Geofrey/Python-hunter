@@ -25,8 +25,8 @@ Recommended for development, testing, and contributors:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-org/python-hunter.git
-cd python-hunter
+git clone https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter.git
+cd Python-hunter
 
 # 2. Create and activate a clean Python 3.12+ virtual environment
 python3 -m venv .venv
