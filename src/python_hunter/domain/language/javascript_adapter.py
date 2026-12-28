@@ -1,12 +1,21 @@
 """JavaScript and TypeScript Language Adapters."""
 
+import logging
 import os
-from typing import Any, Dict, List
+from typing import Any
+
 from python_hunter.domain.ir.models import SecurityIR
 from python_hunter.domain.language.adapter import LanguageAdapter
 from python_hunter.domain.language.javascript.parser import JSIRConverter
-from python_hunter.domain.language.models import AnalyzerCapability, Language, LanguageCapabilities, LanguageMetadata
+from python_hunter.domain.language.models import (
+    AnalyzerCapability,
+    Language,
+    LanguageCapabilities,
+    LanguageMetadata,
+)
 from python_hunter.domain.language.parser_provider import ParserProvider
+
+logger = logging.getLogger(__name__)
 
 
 class JavaScriptLanguageAdapter(LanguageAdapter):
@@ -54,20 +63,23 @@ class JavaScriptLanguageAdapter(LanguageAdapter):
             return False
         if os.path.isfile(workspace_path):
             return workspace_path.endswith((".js", ".jsx", ".mjs", ".cjs"))
-        for root, _, files in os.walk(workspace_path):
+        for _, _, files in os.walk(workspace_path):
             if any(f.endswith((".js", ".jsx", ".mjs")) or f == "package.json" for f in files):
                 return True
         return False
 
-    def parse(self, file_path: str) -> Dict[str, Any]:
+    def parse(self, file_path: str) -> dict[str, Any]:
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
                 code = f.read()
-            return ParserProvider.parse_generic_structural(code, file_path, "javascript").ast
+            tree: dict[str, Any] = ParserProvider.parse_generic_structural(
+                code, file_path, "javascript"
+            ).ast
+            return tree
         except Exception:
             return {"type": "JSAST", "file_path": file_path, "declarations": []}
 
-    def analyze(self, workspace_path: str) -> List[Dict[str, Any]]:
+    def analyze(self, workspace_path: str) -> list[dict[str, Any]]:
         findings = []
         for root, _, files in os.walk(workspace_path):
             for file_name in files:
@@ -76,7 +88,7 @@ class JavaScriptLanguageAdapter(LanguageAdapter):
                     findings.extend(self._analyze_file(full_path))
         return findings
 
-    def _analyze_file(self, file_path: str) -> List[Dict[str, Any]]:
+    def _analyze_file(self, file_path: str) -> list[dict[str, Any]]:
         findings = []
         try:
             with open(file_path, encoding="utf-8", errors="ignore") as f:
@@ -86,23 +98,25 @@ class JavaScriptLanguageAdapter(LanguageAdapter):
             for idx, line in enumerate(lines, 1):
                 if "eval(" in line or "child_process.exec(" in line:
                     if not line.strip().startswith("//"):
-                        findings.append({
-                            "rule_id": "PYH-JS-001",
-                            "title": "JavaScript Code Execution / Eval",
-                            "severity": "HIGH",
-                            "confidence": "HIGH",
-                            "risk_score": 8.1,
-                            "file_path": file_path,
-                            "line_number": idx,
-                            "code_snippet": line.strip(),
-                            "cwe": "CWE-95",
-                            "owasp": "A03:2021-Injection",
-                            "remediation": "Avoid dynamic code evaluation.",
-                            "language": "javascript",
-                            "framework": "Express",
-                        })
-        except Exception:
-            pass
+                        findings.append(
+                            {
+                                "rule_id": "PYH-JS-001",
+                                "title": "JavaScript Code Execution / Eval",
+                                "severity": "HIGH",
+                                "confidence": "HIGH",
+                                "risk_score": 8.1,
+                                "file_path": file_path,
+                                "line_number": idx,
+                                "code_snippet": line.strip(),
+                                "cwe": "CWE-95",
+                                "owasp": "A03:2021-Injection",
+                                "remediation": "Avoid dynamic code evaluation.",
+                                "language": "javascript",
+                                "framework": "Express",
+                            }
+                        )
+        except Exception as exc:
+            logger.warning("Analysis of %s is incomplete: %s", file_path, exc)
         return findings
 
     def build_ir(self, workspace_path: str) -> SecurityIR:
@@ -115,7 +129,10 @@ class JavaScriptLanguageAdapter(LanguageAdapter):
             files_to_scan.append(workspace_path)
         else:
             for root, _, files in os.walk(workspace_path):
-                if any(ignored in root for ignored in ("node_modules", "dist", "build", ".next", "coverage")):
+                if any(
+                    ignored in root
+                    for ignored in ("node_modules", "dist", "build", ".next", "coverage")
+                ):
                     continue
                 for file in files:
                     if file.endswith((".js", ".jsx", ".mjs", ".cjs")):
@@ -130,8 +147,8 @@ class JavaScriptLanguageAdapter(LanguageAdapter):
                 combined_ir.symbols.extend(file_ir.symbols)
                 combined_ir.calls.extend(file_ir.calls)
                 combined_ir.dataflow_edges.extend(file_ir.dataflow_edges)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Analysis of %s is incomplete: %s", file_path, exc)
 
         return combined_ir
 
@@ -179,7 +196,7 @@ class TypeScriptLanguageAdapter(JavaScriptLanguageAdapter):
             return False
         if os.path.isfile(workspace_path):
             return workspace_path.endswith((".ts", ".tsx"))
-        for root, _, files in os.walk(workspace_path):
+        for _, _, files in os.walk(workspace_path):
             if any(f.endswith((".ts", ".tsx")) for f in files):
                 return True
         return False

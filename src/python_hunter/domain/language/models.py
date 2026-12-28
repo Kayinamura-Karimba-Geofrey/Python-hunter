@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import List, Set
 
 
 class Language(str, Enum):
@@ -24,7 +23,6 @@ class Language(str, Enum):
     UNKNOWN = "unknown"
 
 
-
 class AnalyzerCapability(str, Enum):
     """Capabilities supported by a language adapter."""
 
@@ -44,12 +42,12 @@ class AnalyzerCapability(str, Enum):
 class LanguageCapabilities:
     """Set of capabilities supported by a language adapter."""
 
-    capabilities: Set[AnalyzerCapability] = field(default_factory=set)
+    capabilities: set[AnalyzerCapability] = field(default_factory=set)
 
     def supports(self, cap: AnalyzerCapability) -> bool:
         return cap in self.capabilities
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, bool]:
         return {cap.value: True for cap in self.capabilities}
 
 
@@ -59,11 +57,11 @@ class LanguageMetadata:
 
     language: Language
     display_name: str
-    aliases: List[str]
-    file_extensions: List[str]
+    aliases: list[str]
+    file_extensions: list[str]
     parser: str
     analyzer: str
-    framework_adapters: List[str]
+    framework_adapters: list[str]
     dependency_ecosystem: str
     capabilities: LanguageCapabilities
     version: str = "1.0.0"
