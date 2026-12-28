@@ -55,6 +55,10 @@ path = "src/python_hunter/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/python_hunter"]
 
+[tool.hatch.build.targets.sdist]
+# Only the package: by default this also takes in node_modules and the malware test fixtures.
+only-include = ["src/python_hunter", "CHANGELOG.md", "SECURITY.md"]
+
 [tool.ruff]
 src = [".", "src"]
 target-version = "py312"
