@@ -79,6 +79,10 @@ def run_vulnerabilities_command(args: list[str] | argparse.Namespace | None = No
     else:
         _output_text(result, show_details=parsed_args.details)
 
+    if result["unparsed_manifests"]:
+        sys.stderr.write("Analysis Error: incomplete, some manifests could not be parsed.\n")
+        return 2
+
     # Evaluate --fail-on exit code requirement
     if parsed_args.fail_on:
         threshold_sev = Severity[parsed_args.fail_on.upper()]

@@ -10,7 +10,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any
+from typing import Any, cast
 
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
 from python_hunter.application.use_cases.analyze_vulnerabilities import (
@@ -109,6 +109,8 @@ class FixDependenciesUseCase:
 
         errors: list[str] = []
         warnings: list[str] = []
+        for path in cast(list[str], dep_res.get("unparsed_manifests", [])):
+            errors.append(f"could not parse {path}, its dependencies were not checked")
         advisories: list[Advisory] = []
         if fix_vulnerabilities:
             try:
@@ -230,7 +232,7 @@ class FixDependenciesUseCase:
                         "head": pr_branch,
                         "base": base,
                     }
-                    req = urllib.request.Request(  # noqa: S310 - fixed https://api.github.com URL
+                    req = urllib.request.Request(
                         f"https://api.github.com/repos/{owner}/{repo}/pulls",
                         data=json.dumps(payload).encode("utf-8"),
                         headers={

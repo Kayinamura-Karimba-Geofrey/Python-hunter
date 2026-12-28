@@ -73,7 +73,7 @@ python-hunter vulnerabilities [TARGET] [OPTIONS]
 | `--fail-on` | `critical`, `high`, `medium`, `low` | None | Exit with code `1` if a finding meets or exceeds this severity. |
 | `--format` | `text`, `json` | `text` | Display format. |
 
-The command exits with code `2` if the lookup fails. Offline, packages with no cached record are listed as not checked.
+The command exits with code `2` if the lookup fails or a manifest cannot be parsed. Offline, packages with no cached record are listed as not checked.
 
 ---
 

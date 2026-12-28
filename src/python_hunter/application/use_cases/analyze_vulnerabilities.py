@@ -148,6 +148,7 @@ class AnalyzeVulnerabilitiesUseCase:
             "inventory": inventory,
             "graph": graph,
             "uncached_packages": uncached,
+            "unparsed_manifests": dep_result["unparsed_manifests"],
             "provider_name": self.provider.name,
             "provider_status": self.provider.status.value,
             "status_counts": status_counts,
