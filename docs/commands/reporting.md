@@ -41,7 +41,7 @@ python-hunter report [TARGET] [OPTIONS]
 | `--organization`| String | `Enterprise Security` | Company, organization, or team name rendered in report banner. |
 | `--title` | String | `None` | Custom report title. |
 
-If a check fails (for example, OSV is unreachable), the report is still written but is marked as incomplete, and the command exits with code `5`.
+If a check fails (for example, OSV is unreachable), the report is still written but is marked as incomplete and gets no compliance grade (`null` in JSON), and the command exits with code `5`.
 
 ---
 

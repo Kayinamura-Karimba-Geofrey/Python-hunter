@@ -8,8 +8,11 @@ from python_hunter.application.use_cases.analyze_security import AnalyzeSecurity
 from python_hunter.domain.common.enums import Confidence
 from python_hunter.domain.frameworks.detector import FrameworkDetector
 from python_hunter.domain.frameworks.models import FrameworkType
+from python_hunter.infrastructure.frameworks import register_all_framework_adapters
 
-FRAMEWORKS_FIXTURES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "fixtures", "frameworks"))
+FRAMEWORKS_FIXTURES_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "fixtures", "frameworks")
+)
 
 
 class TestFrameworkSecurityIntelligence(unittest.TestCase):
@@ -17,6 +20,8 @@ class TestFrameworkSecurityIntelligence(unittest.TestCase):
 
     def setUp(self) -> None:
         self.ast_use_case = AnalyzeASTUseCase()
+        # Adapters register when their package is imported; do not rely on another test for it.
+        register_all_framework_adapters()
         self.detector = FrameworkDetector()
 
     def test_flask_framework_detection_and_rules(self) -> None:
