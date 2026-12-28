@@ -27,6 +27,7 @@ dependencies = [
     "rich>=13.7.0",
     "pydantic>=2.6.0",
     "pyyaml>=6.0.1",
+    "packaging>=23.0",
 ]
 
 [project.optional-dependencies]

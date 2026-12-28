@@ -35,6 +35,7 @@ Python Hunter is **alpha** software. The scanners and the CI gate are the most m
 | REST API and dashboard | Working for a single user; organizations, users, projects, the job queue and the event bus are held in memory and reset on restart |
 | AI explanations (`domain/ai`) | Placeholder: the local and external providers return fixed text; no model is called |
 | Jira, Slack, Teams, webhook and SIEM integrations | Placeholder: providers report success without sending anything |
+| GitHub App (`domain/github`) | Placeholder: installation tokens are mocked and JWT signing falls back to a fake token when PyJWT is missing |
 | Distributed workers, quotas, multi-tenancy | Design only; see [target architecture](docs/architecture/target.md) |
 
 ---
