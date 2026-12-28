@@ -153,11 +153,15 @@ class TestReportGenerator(unittest.TestCase):
                 self.assertEqual(run_report_command([target, "--format", fmt]), 5)
                 self.assertIn("Failed checks: vulnerabilities", err.getvalue())
                 if fmt == "json":
-                    self.assertEqual(
-                        json.loads(out.getvalue())["failed_checks"], ["vulnerabilities"]
-                    )
+                    data = json.loads(out.getvalue())
+                    self.assertEqual(data["failed_checks"], ["vulnerabilities"])
+                    self.assertIsNone(data["compliance_grade"])
+                    self.assertIsNone(data["compliance_score"])
                 else:
                     self.assertIn("Incomplete scan.", out.getvalue())
+                    self.assertIn("Not graded", out.getvalue())
+                    self.assertNotIn("Grade A", out.getvalue())
+                    self.assertNotIn("Grade `", out.getvalue())
 
 
 if __name__ == "__main__":

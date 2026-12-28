@@ -91,10 +91,11 @@ def run_report_command(args: list[str] | argparse.Namespace) -> int:
             out_path = "python-hunter-report.html"
 
         if out_path:
+            grade = f"Grade {res['compliance_grade']}" if res["compliance_grade"] else "not graded"
             with open(out_path, "w", encoding="utf-8") as f:
                 f.write(res["content"] + "\n")
             sys.stdout.write(
-                f"[✓] {res['report_type'].capitalize()} Security Report generated ({res['findings_count']} findings, Grade {res['compliance_grade']}) -> {out_path}\n"
+                f"[✓] {res['report_type'].capitalize()} Security Report generated ({res['findings_count']} findings, {grade}) -> {out_path}\n"
             )
         else:
             sys.stdout.write(res["content"] + "\n")

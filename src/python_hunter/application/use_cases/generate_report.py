@@ -141,8 +141,15 @@ class GenerateReportUseCase:
             findings=result.findings,
         )
 
-        compliance_score = compliance_eval.get("overall_score", 100.0)
-        compliance_grade = self._calculate_grade(compliance_score)
+        # A failed check may have missed violations, so an incomplete scan gets no grade.
+        compliance_score: float | None = None
+        compliance_grade: str | None = None
+        compliance_text = "Not graded"
+        if not result.failed_checks:
+            score = float(compliance_eval.get("overall_score", 100.0))
+            compliance_score = score
+            compliance_grade = self._calculate_grade(score)
+            compliance_text = f"Grade {compliance_grade}"
 
         stats = SecurityMetricsService.build_statistics(result.findings)
         components = SecurityMetricsService.build_component_metrics(result.findings)
@@ -190,6 +197,7 @@ class GenerateReportUseCase:
             "policy_passed": policy_passed,
             "compliance_score": compliance_score,
             "compliance_grade": compliance_grade,
+            "compliance_text": compliance_text,
             "compliance_eval": compliance_eval,
             "stats": stats,
             "findings_count": len(result.findings),
@@ -312,6 +320,8 @@ class GenerateReportUseCase:
             if d["compliance_grade"] in ("A", "B")
             else ("#f59e0b" if d["compliance_grade"] == "C" else "#ef4444")
         )
+        if d["compliance_grade"] is None:
+            grade_color = "#94a3b8"
 
         rem_rows = []
         for r in d["remediations"]:
@@ -361,6 +371,8 @@ class GenerateReportUseCase:
                 </tr>"""
             )
 
+        score = d["compliance_score"]
+        compliance_detail = "Incomplete scan" if score is None else f"{score:.1f}%"
         incomplete = ""
         if d["failed_checks"]:
             incomplete = (
@@ -484,8 +496,8 @@ class GenerateReportUseCase:
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Compliance Grade</div>
-        <div class="kpi-value" style="color:{grade_color};">Grade {d["compliance_grade"]}</div>
-        <div class="kpi-sub">{d["compliance_score"]:.1f}% ({d["framework_id"]})</div>
+        <div class="kpi-value" style="color:{grade_color};">{d["compliance_text"]}</div>
+        <div class="kpi-sub">{compliance_detail} ({d["framework_id"]})</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Critical / High Issues</div>
@@ -599,11 +611,14 @@ class GenerateReportUseCase:
     def _render_markdown(self, d: dict[str, Any]) -> str:
         """Render GitHub-ready Markdown executive report."""
         gate_status = "PASSED" if d["policy_passed"] else "FAILED"
+        compliance = d["compliance_text"]
+        if d["compliance_grade"] is not None:
+            compliance = f"Grade `{d['compliance_grade']}` ({d['compliance_score']:.1f}%)"
         lines = [
             f"# {d['title']}",
             "",
             f"**Organization:** {d['organization']} | **Target:** `{d['target']}` | **Date:** {d['timestamp']}",
-            f"**Policy Gate:** `{gate_status}` | **Risk Score:** `{d['risk_score']:.1f}/100` | **Compliance:** Grade `{d['compliance_grade']}` ({d['compliance_score']:.1f}%)",
+            f"**Policy Gate:** `{gate_status}` | **Risk Score:** `{d['risk_score']:.1f}/100` | **Compliance:** {compliance}",
             "",
             "---",
             "",
