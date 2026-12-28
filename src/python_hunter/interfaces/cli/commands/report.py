@@ -3,10 +3,13 @@
 import argparse
 import sys
 
+from python_hunter.application.orchestrator.scan_context import ExitCode
 from python_hunter.application.use_cases.generate_report import GenerateReportUseCase
 
 
-def register_report_command(subparsers: argparse._SubParsersAction) -> None:
+def register_report_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the report command."""
     parser = subparsers.add_parser(
         "report", help="Generate executive, compliance, and developer security reports"
@@ -96,6 +99,11 @@ def run_report_command(args: list[str] | argparse.Namespace) -> int:
         else:
             sys.stdout.write(res["content"] + "\n")
 
+        if res["failed_checks"]:
+            sys.stderr.write(
+                f"Warning: incomplete scan. Failed checks: {', '.join(res['failed_checks'])}\n"
+            )
+            return int(ExitCode.INTERNAL_ERROR)
         return 0
     except Exception as e:
         sys.stderr.write(f"Error generating security report: {e}\n")

@@ -24,8 +24,19 @@ python-hunter lsp [OPTIONS]
 ### Supported LSP Capabilities
 
 * **`textDocument/publishDiagnostics`**: Pushes real-time inline warnings and errors directly to the editor's problems pane and gutter.
-* **`textDocument/hover`**: Displays vulnerability descriptions, CWE links, severity metrics, and remediation guidance upon hovering over a flagged line.
-* **`textDocument/codeAction`**: Offers automated quick-fixes (e.g., replacing `eval()` with `ast.literal_eval()`, or parameterizing SQL queries).
+* **`textDocument/codeAction`**: Every finding offers a `# noqa: python-hunter` suppression. A dependency pinned to a version with a known advisory also offers a "Security Fix" that rewrites the line to the published fixed version.
+
+Hover is not implemented; the diagnostic message carries the description and remediation.
+
+### Dependency checks in the editor
+
+In `requirements*.txt`, `pyproject.toml` (`[project]` dependencies and optional dependencies) and `package.json`:
+
+* **`PYH-DEP-001`**: a dependency not pinned to an exact version.
+* **`PYH-DEP-002`**: an exact pin affected by a known advisory, with the advisory id and its fixed version.
+* **`PYH-DEP-004`**: an npm package documented as malware.
+
+Advisories come from the local vulnerability cache, so diagnostics never wait on the network. The cache is filled by `scan`, `vulnerabilities` and `fix` when they run online; until one of them has run, `PYH-DEP-002` cannot fire.
 
 ---
 

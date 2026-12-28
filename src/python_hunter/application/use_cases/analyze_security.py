@@ -1,30 +1,32 @@
 """Analyze Security Application Use Case."""
 
 import uuid
+from typing import cast
+
 from python_hunter.application.use_cases.analyze_ast import AnalyzeASTUseCase
-from python_hunter.application.use_cases.discover_project import DiscoverProjectUseCase
-from python_hunter.domain.analysis.context import AnalysisContext
-from python_hunter.domain.ast.models import ASTAnalysisSummary
-from python_hunter.domain.exceptions.base import AnalyzerError
-from python_hunter.domain.findings.finding import Finding
-from python_hunter.domain.projects.project import Project
-from python_hunter.domain.rules.engine import SecurityRuleEngine
-from python_hunter.domain.rules.models import RuleResult
-from python_hunter.rules.ast import get_default_registry
-
-
 from python_hunter.application.use_cases.analyze_callgraph import AnalyzeCallGraphUseCase
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
 from python_hunter.application.use_cases.analyze_dynamic import AnalyzeDynamicUseCase
 from python_hunter.application.use_cases.analyze_git import AnalyzeGitUseCase
 from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUseCase
 from python_hunter.application.use_cases.analyze_taint import AnalyzeTaintUseCase
-from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import (
+    AnalyzeVulnerabilitiesUseCase,
+)
+from python_hunter.application.use_cases.discover_project import DiscoverProjectUseCase
+from python_hunter.domain.analysis.context import AnalysisContext
+from python_hunter.domain.ast.models import ASTAnalysisSummary
 from python_hunter.domain.correlation.correlator import FindingCorrelator
 from python_hunter.domain.correlation.risk_engine import RiskEngine
+from python_hunter.domain.exceptions.base import AnalyzerError
+from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.frameworks.detector import FrameworkDetector
 from python_hunter.domain.frameworks.registry import FrameworkRegistry
 from python_hunter.domain.policy.engine import SecurityPolicyEngine
+from python_hunter.domain.projects.project import Project
+from python_hunter.domain.rules.engine import SecurityRuleEngine
+from python_hunter.domain.rules.models import RuleResult
+from python_hunter.rules.ast import get_default_registry
 
 
 class AnalyzeSecurityUseCase:
@@ -48,7 +50,7 @@ class AnalyzeSecurityUseCase:
         self.rule_engine = rule_engine or SecurityRuleEngine(registry=get_default_registry())
         self.secrets_use_case = secrets_use_case or AnalyzeSecretsUseCase()
         self.dependencies_use_case = dependencies_use_case or AnalyzeDependenciesUseCase()
-        self.vulnerabilities_use_case = vulnerabilities_use_case or AnalyzeVulnerabilitiesUseCase(offline=True)
+        self.vulnerabilities_use_case = vulnerabilities_use_case or AnalyzeVulnerabilitiesUseCase()
         self.git_use_case = git_use_case or AnalyzeGitUseCase()
         self.taint_use_case = taint_use_case or AnalyzeTaintUseCase()
         self.callgraph_use_case = callgraph_use_case or AnalyzeCallGraphUseCase()
@@ -82,7 +84,9 @@ class AnalyzeSecurityUseCase:
             self.taint_use_case.engine.config.sinks.update(extra_snks)
             rts = adapter.discover_routes(ast_summary.documents)
             framework_profile.routes.extend(rts)
-            pattern_findings = adapter.analyze_framework_patterns(ast_summary.documents, framework_profile)
+            pattern_findings = adapter.analyze_framework_patterns(
+                ast_summary.documents, framework_profile
+            )
             framework_findings.extend(pattern_findings)
 
         ast_findings, rule_results = self.rule_engine.evaluate_rules(ast_summary, context)
@@ -95,7 +99,7 @@ class AnalyzeSecurityUseCase:
 
         # Run dependency analysis scan
         dep_result = self.dependencies_use_case.execute(target_path)
-        dep_findings: list[Finding] = dep_result.get("findings", [])
+        dep_findings = cast(list[Finding], dep_result.get("findings", []))
 
         # Run vulnerability intelligence scan
         vuln_result = self.vulnerabilities_use_case.execute(target_path)

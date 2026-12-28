@@ -69,9 +69,11 @@ python-hunter vulnerabilities [TARGET] [OPTIONS]
 | :--- | :--- | :--- | :--- |
 | `target` | Positional | `.` | Target project directory or manifest file. |
 | `--details` | Flag | `False` | Show full CVE advisories, CVSS v3.1 metrics, affected ranges, and reachability traces. |
-| `--offline` | Flag | `False` | Run strictly from local cached vulnerability databases without querying external APIs. |
-| `--fail-on` | `critical`, `high`, `medium`, `low` | `high` | Severity threshold triggering non-zero exit code. |
+| `--offline` | Flag | `False` | Use only cached OSV records (`PYH_DATA_DIR/cache`); no network lookups. Same as `PYH_OFFLINE=1`. |
+| `--fail-on` | `critical`, `high`, `medium`, `low` | None | Exit with code `1` if a finding meets or exceeds this severity. |
 | `--format` | `text`, `json` | `text` | Display format. |
+
+The command exits with code `2` if the lookup fails. Offline, packages with no cached record are listed as not checked.
 
 ---
 

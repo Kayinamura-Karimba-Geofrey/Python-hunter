@@ -4,8 +4,11 @@ import json
 import os
 import tempfile
 import unittest
+from io import StringIO
+from unittest.mock import patch
 
 from python_hunter.application.use_cases.generate_report import GenerateReportUseCase
+from python_hunter.domain.vulnerabilities.providers.base import VulnerabilityLookupError
 from python_hunter.interfaces.cli.commands.report import run_report_command
 from python_hunter.interfaces.cli.main import run_cli
 
@@ -78,12 +81,17 @@ class TestReportGenerator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             # HTML export
             html_out = os.path.join(temp_dir, "exec_report.html")
-            code = run_report_command([
-                ".",
-                "--format", "html",
-                "-o", html_out,
-                "--organization", "FinTech Core Corp",
-            ])
+            code = run_report_command(
+                [
+                    ".",
+                    "--format",
+                    "html",
+                    "-o",
+                    html_out,
+                    "--organization",
+                    "FinTech Core Corp",
+                ]
+            )
             self.assertEqual(code, 0)
             self.assertTrue(os.path.exists(html_out))
             with open(html_out, encoding="utf-8") as f:
@@ -92,21 +100,29 @@ class TestReportGenerator(unittest.TestCase):
 
             # Markdown export
             md_out = os.path.join(temp_dir, "report.md")
-            code = run_report_command([
-                ".",
-                "--format", "markdown",
-                "-o", md_out,
-            ])
+            code = run_report_command(
+                [
+                    ".",
+                    "--format",
+                    "markdown",
+                    "-o",
+                    md_out,
+                ]
+            )
             self.assertEqual(code, 0)
             self.assertTrue(os.path.exists(md_out))
 
             # JSON export
             json_out = os.path.join(temp_dir, "report.json")
-            code = run_report_command([
-                ".",
-                "--format", "json",
-                "-o", json_out,
-            ])
+            code = run_report_command(
+                [
+                    ".",
+                    "--format",
+                    "json",
+                    "-o",
+                    json_out,
+                ]
+            )
             self.assertEqual(code, 0)
             self.assertTrue(os.path.exists(json_out))
             with open(json_out, encoding="utf-8") as f:
@@ -119,6 +135,29 @@ class TestReportGenerator(unittest.TestCase):
             exit_code = run_cli(["report", ".", "--format", "html", "-o", out_file])
             self.assertEqual(exit_code, 0)
             self.assertTrue(os.path.exists(out_file))
+
+    def test_failed_lookup_marks_the_report_incomplete(self) -> None:
+        target = "tests/fixtures/vulnerabilities/known_vulnerable"
+        for fmt in ("html", "markdown", "json"):
+            out, err = StringIO(), StringIO()
+            with (
+                self.subTest(fmt),
+                patch(
+                    "python_hunter.application.use_cases.analyze_vulnerabilities."
+                    "AnalyzeVulnerabilitiesUseCase.execute",
+                    side_effect=VulnerabilityLookupError("OSV is down"),
+                ),
+                patch("sys.stdout", out),
+                patch("sys.stderr", err),
+            ):
+                self.assertEqual(run_report_command([target, "--format", fmt]), 5)
+                self.assertIn("Failed checks: vulnerabilities", err.getvalue())
+                if fmt == "json":
+                    self.assertEqual(
+                        json.loads(out.getvalue())["failed_checks"], ["vulnerabilities"]
+                    )
+                else:
+                    self.assertIn("Incomplete scan.", out.getvalue())
 
 
 if __name__ == "__main__":

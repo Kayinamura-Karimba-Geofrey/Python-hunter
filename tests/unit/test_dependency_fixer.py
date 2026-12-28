@@ -19,6 +19,7 @@ from python_hunter.domain.vulnerabilities.models import (
     VulnerabilityMatch,
     VulnerabilityStatus,
 )
+from python_hunter.domain.vulnerabilities.providers.base import VulnerabilityLookupError
 from python_hunter.interfaces.cli.commands.fix import run_fix_command
 from python_hunter.interfaces.cli.main import run_cli
 
@@ -233,6 +234,29 @@ class TestFixDependenciesUseCase(unittest.TestCase):
         ]
         updates = DependencyFixEngine.calculate_updates(inventory, advisories)
         self.assertEqual(updates["jinja2"]["new_version"], "3.1.4")
+
+    def test_use_case_reports_failed_lookup_and_offline_gaps(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with open(os.path.join(temp_dir, "requirements.txt"), "w", encoding="utf-8") as f:
+                f.write("requests>=2.0\n")
+            deps = [Dependency(name="requests", version="2.32.3", version_constraint=">=2.0")]
+
+            failing = _stubbed_use_case(deps, [])
+            failing.vulnerabilities_use_case = mock.Mock(
+                execute=mock.Mock(side_effect=VulnerabilityLookupError("OSV is unreachable"))
+            )
+            res = failing.execute(temp_dir, dry_run=True)
+            self.assertEqual(len(res["errors"]), 1)
+            self.assertIn("OSV is unreachable", res["errors"][0])
+            self.assertEqual(res["fixes_count"], 1)  # lockfile pinning still happens
+
+            offline = _stubbed_use_case(deps, [])
+            offline.vulnerabilities_use_case = mock.Mock(
+                execute=lambda _p: {"matches": [], "uncached_packages": ["requests"]}
+            )
+            res = offline.execute(temp_dir, dry_run=True)
+            self.assertEqual(res["errors"], [])
+            self.assertIn("requests", res["warnings"][0])
 
     def test_parse_github_remote(self) -> None:
         self.assertEqual(parse_github_remote("git@github.com:org/toolkit.git"), ("org", "toolkit"))

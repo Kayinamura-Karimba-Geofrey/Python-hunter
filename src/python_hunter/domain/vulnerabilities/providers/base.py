@@ -6,7 +6,7 @@ from enum import Enum
 from python_hunter.domain.vulnerabilities.models import PackageIdentity, Vulnerability
 
 
-class ProviderStatus(str, Enum):
+class ProviderStatus(str, Enum):  # - StrEnum would change str() output
     """Execution and availability status of a vulnerability intelligence provider."""
 
     AVAILABLE = "AVAILABLE"
@@ -15,6 +15,14 @@ class ProviderStatus(str, Enum):
     OFFLINE = "OFFLINE"
     RATE_LIMITED = "RATE_LIMITED"
     ERROR = "ERROR"
+
+
+class VulnerabilityLookupError(RuntimeError):
+    """A provider could not answer a query.
+
+    Raised instead of returning an empty list, because an empty list means "no known
+    vulnerabilities" and would let a failed lookup pass as a clean result.
+    """
 
 
 class VulnerabilityProvider(ABC):
@@ -36,7 +44,8 @@ class VulnerabilityProvider(ABC):
     def query(self, package: PackageIdentity, version: str | None = None) -> list[Vulnerability]:
         """Query vulnerability records for a specific package identity and optional version.
 
-        Must handle errors gracefully and return an empty list rather than throwing uncaught API errors.
+        Returns an empty list only when the source has no records for the package. Raises
+        VulnerabilityLookupError when the source could not be queried.
         """
         ...
 

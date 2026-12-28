@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -14,8 +15,10 @@ from python_hunter.application.use_cases.analyze_secrets import AnalyzeSecretsUs
 from python_hunter.application.use_cases.analyze_vulnerabilities import (
     AnalyzeVulnerabilitiesUseCase,
 )
+from python_hunter.domain.vulnerabilities.providers.base import ProviderStatus
 from python_hunter.infrastructure.reporting.sarif_exporter import SARIFExporter
 from python_hunter.infrastructure.storage.scan_store import ScanResultStore
+from python_hunter.infrastructure.vulnerabilities.providers.fake import FakeVulnerabilityProvider
 from python_hunter.interfaces.cli.main import run_cli
 
 
@@ -81,10 +84,13 @@ class TestUnifiedScanOrchestrator(unittest.TestCase):
             vscode_dir = os.path.join(tmp_dir, ".vscode")
             os.makedirs(vscode_dir, exist_ok=True)
             with open(os.path.join(vscode_dir, "tasks.json"), "w", encoding="utf-8") as f:
-                json.dump({
-                    "version": "2.0.0",
-                    "tasks": [{"label": "bad", "command": "calc.exe", "runOn": "folderOpen"}]
-                }, f)
+                json.dump(
+                    {
+                        "version": "2.0.0",
+                        "tasks": [{"label": "bad", "command": "calc.exe", "runOn": "folderOpen"}],
+                    },
+                    f,
+                )
 
             # Add dependency
             with open(os.path.join(tmp_dir, "requirements.txt"), "w", encoding="utf-8") as f:
@@ -138,7 +144,9 @@ def test_scan_json_and_history_include_individual_check_outcomes(
     assert record["gate_status"] == "FAIL"
 
 
-def test_scan_terminal_flags_partial_results(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_scan_terminal_flags_partial_results(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     with patch.object(AnalyzeSecretsUseCase, "execute", side_effect=RuntimeError):
         assert run_cli(["scan", str(tmp_path), "--no-record"]) == 5
 
@@ -157,7 +165,7 @@ def test_unreadable_secret_file_fails_check_and_preserves_other_findings(
     )
     original_open = open
 
-    def open_file(file, mode="r", *args, **kwargs):
+    def open_file(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
         if file == str(unreadable) and mode == "rb":
             raise PermissionError("private system error")
         return original_open(file, mode, *args, **kwargs)
@@ -172,3 +180,36 @@ def test_unreadable_secret_file_fails_check_and_preserves_other_findings(
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_offline_option_reaches_the_vulnerability_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`scan --offline` used to be ignored; every scan ran offline whatever the flag said."""
+    monkeypatch.delenv("PYH_OFFLINE", raising=False)
+    seen: list[bool] = []
+
+    def fake_execute(self: AnalyzeVulnerabilitiesUseCase, _path: str) -> dict[str, object]:
+        seen.append(self.provider.offline)  # type: ignore[attr-defined]
+        return {"findings": []}
+
+    with (
+        tempfile.TemporaryDirectory() as tmp_dir,
+        patch.object(AnalyzeVulnerabilitiesUseCase, "execute", fake_execute),
+    ):
+        ScanOrchestrator().run_scan(tmp_dir, options={"offline": True})
+        ScanOrchestrator().run_scan(tmp_dir, options={"offline": False})
+
+    assert seen == [True, False]
+
+
+def test_failed_vulnerability_lookup_marks_the_scan_incomplete() -> None:
+    """An unreachable advisory source must not read as "no vulnerabilities"."""
+    provider = FakeVulnerabilityProvider()
+    provider.set_status(ProviderStatus.UNAVAILABLE)
+    orchestrator = ScanOrchestrator(
+        vulnerabilities_use_case=AnalyzeVulnerabilitiesUseCase(provider=provider)
+    )
+
+    result = orchestrator.run_scan("tests/fixtures/vulnerabilities/known_vulnerable")
+
+    assert result.check_statuses["vulnerabilities"] == "failed"
+    assert "vulnerabilities" in result.failed_checks

@@ -1,10 +1,10 @@
 """OSV REST API Vulnerability Intelligence Provider."""
 
-from datetime import datetime
 import json
 import logging
 import urllib.error
 import urllib.request
+from datetime import datetime
 from typing import Any
 
 from python_hunter.domain.common.enums import Severity
@@ -16,6 +16,7 @@ from python_hunter.domain.vulnerabilities.models import (
 )
 from python_hunter.domain.vulnerabilities.providers.base import (
     ProviderStatus,
+    VulnerabilityLookupError,
     VulnerabilityProvider,
 )
 
@@ -53,7 +54,7 @@ class OSVProvider(VulnerabilityProvider):
             payload["version"] = version
 
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
+        req = urllib.request.Request(  # noqa: S310 - fixed https URL
             self.BASE_URL,
             data=data,
             headers={
@@ -64,34 +65,39 @@ class OSVProvider(VulnerabilityProvider):
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                if resp.status == 200:
-                    resp_body = json.loads(resp.read().decode("utf-8"))
-                    self._status = ProviderStatus.AVAILABLE
-                    vulns = resp_body.get("vulns", [])
-                    return [self._parse_osv_record(v, package.normalized_name) for v in vulns]
+            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:  # noqa: S310 - fixed https URL
+                resp_body = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 429:
-                logger.warning("OSV API Rate Limited (429)")
                 self._status = ProviderStatus.RATE_LIMITED
             elif e.code >= 500:
-                logger.warning(f"OSV API Server Error ({e.code})")
                 self._status = ProviderStatus.PARTIAL
             else:
-                logger.warning(f"OSV API HTTP Error ({e.code})")
+                self._status = ProviderStatus.ERROR
+            raise VulnerabilityLookupError(
+                f"OSV returned HTTP {e.code} for {package.normalized_name}"
+            ) from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            logger.warning(f"OSV API Network Failure: {e}")
             self._status = ProviderStatus.UNAVAILABLE
-        except Exception as e:
-            logger.error(f"Error parsing OSV API response: {e}")
+            raise VulnerabilityLookupError(f"OSV is unreachable: {e}") from e
+        except ValueError as e:
             self._status = ProviderStatus.ERROR
+            raise VulnerabilityLookupError(f"OSV returned an unreadable response: {e}") from e
 
-        return []
+        self._status = ProviderStatus.AVAILABLE
+        return [
+            self._parse_osv_record(v, package.normalized_name) for v in resp_body.get("vulns", [])
+        ]
 
     def batch_query(
         self, queries: list[tuple[PackageIdentity, str | None]]
     ) -> dict[str, list[Vulnerability]]:
-        """Batch query multiple packages against OSV API querybatch endpoint."""
+        """Query many packages: one batch call to find which have advisories, then details.
+
+        OSV's querybatch endpoint returns only advisory ids, without affected ranges or
+        fixed versions, so packages with hits are re-queried individually for full records.
+        Packages with no hits need no further call.
+        """
         if not queries:
             return {}
 
@@ -107,41 +113,40 @@ class OSVProvider(VulnerabilityProvider):
                 item["version"] = ver
             batch_queries.append(item)
 
-        payload = {"queries": batch_queries}
-        data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
+        req = urllib.request.Request(  # noqa: S310 - fixed https URL
             self.BATCH_URL,
-            data=data,
+            data=json.dumps({"queries": batch_queries}).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
                 "User-Agent": self.user_agent,
             },
             method="POST",
         )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_seconds * 2) as resp:  # noqa: S310
+                results_list = json.loads(resp.read().decode("utf-8")).get("results", [])
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            logger.warning("OSV batch query failed, querying packages one by one: %s", e)
+            return super().batch_query(queries)
+
+        if len(results_list) != len(queries):
+            return super().batch_query(queries)
 
         results: dict[str, list[Vulnerability]] = {}
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds * 2) as resp:
-                if resp.status == 200:
-                    resp_body = json.loads(resp.read().decode("utf-8"))
-                    self._status = ProviderStatus.AVAILABLE
-                    results_list = resp_body.get("results", [])
-                    for (pkg, _), res_item in zip(queries, results_list):
-                        vulns = res_item.get("vulns", [])
-                        results[pkg.normalized_name] = [
-                            self._parse_osv_record(v, pkg.normalized_name) for v in vulns
-                        ]
-                    return results
-        except Exception as e:
-            logger.warning(f"Batch query failed, falling back to sequential: {e}")
-
-        # Fallback to sequential queries if batch query fails
-        return super().batch_query(queries)
+        for (pkg, ver), res_item in zip(queries, results_list, strict=True):
+            hits = res_item.get("vulns") or []
+            results[pkg.normalized_name] = (
+                self.query(pkg, ver) if hits or res_item.get("next_page_token") else []
+            )
+        self._status = ProviderStatus.AVAILABLE
+        return results
 
     def _parse_osv_record(self, raw: dict[str, Any], pkg_name: str) -> Vulnerability:
         """Parse raw OSV JSON vulnerability object into normalized Vulnerability entity."""
         vuln_id = raw.get("id", "UNKNOWN-OSV")
-        summary = raw.get("summary") or (raw.get("details", "").split("\n")[0] if raw.get("details") else vuln_id)
+        summary = raw.get("summary") or (
+            raw.get("details", "").split("\n")[0] if raw.get("details") else vuln_id
+        )
         details = raw.get("details", "")
         aliases = raw.get("aliases", [])
 
@@ -166,10 +171,6 @@ class OSVProvider(VulnerabilityProvider):
                 for ev in events:
                     if "fixed" in ev:
                         fixed_versions.append(ev["fixed"])
-
-            # Also collect versions explicitly listed as fixed
-            for ver in aff.get("versions", []):
-                pass  # Optional additional ver handling
 
         fixed_versions = list(dict.fromkeys(fixed_versions))  # Deduplicate keeping order
 
@@ -207,7 +208,9 @@ class OSVProvider(VulnerabilityProvider):
                 vector = s.get("score", "")
                 score = self._estimate_cvss_score(vector)
                 sev_enum = self._score_to_severity(score)
-                cvss_obj = CVSS(version="3.0", base_score=score, vector_string=vector, severity=sev_enum)
+                cvss_obj = CVSS(
+                    version="3.0", base_score=score, vector_string=vector, severity=sev_enum
+                )
                 return sev_enum, cvss_obj
 
         # Check database_specific / ecosystem severity strings

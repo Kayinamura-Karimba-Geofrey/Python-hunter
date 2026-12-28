@@ -1,7 +1,7 @@
 """Scan Orchestrator implementation for Python Hunter."""
 
 from collections.abc import Callable, Iterable, Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from python_hunter.application.orchestrator.scan_context import (
@@ -30,7 +30,9 @@ from python_hunter.infrastructure.repository.target_resolver import TargetResolv
 class ScanOrchestrator:
     """Coordinates target resolution, repository acquisition, language detection, SAST, secrets, SCA, malware, risk calculation, and report generation."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self, vulnerabilities_use_case: AnalyzeVulnerabilitiesUseCase | None = None
+    ) -> None:
         self.target_resolver = TargetResolver()
         self.repo_manager = RepositoryManager()
         self.language_detector = LanguageDetector()
@@ -41,7 +43,8 @@ class ScanOrchestrator:
         self.pypi_supply_chain = PyPISupplyChainAnalyzer()
         self.secrets_use_case = AnalyzeSecretsUseCase()
         self.dependencies_use_case = AnalyzeDependenciesUseCase()
-        self.vulnerabilities_use_case = AnalyzeVulnerabilitiesUseCase(offline=True)
+        # None: built per scan, so the scan's "offline" option decides whether OSV is queried.
+        self.vulnerabilities_use_case = vulnerabilities_use_case
 
     def run_scan(
         self,
@@ -54,7 +57,9 @@ class ScanOrchestrator:
     ) -> ScanResult:
         """Executes full scan pipeline on local or remote target."""
         options = options or {}
-        scan_target = self.target_resolver.resolve(target_str, branch=branch, commit=commit, tag=tag)
+        scan_target = self.target_resolver.resolve(
+            target_str, branch=branch, commit=commit, tag=tag
+        )
         context = ScanContext(target=scan_target, options=options)
 
         try:
@@ -85,16 +90,24 @@ class ScanOrchestrator:
 
             # 4. Scan Secrets
             secrets_status, secret_findings = self._run_optional_check(
-                self.secrets_use_case.execute, local_path, enabled=not options.get("no_secrets", False)
+                self.secrets_use_case.execute,
+                local_path,
+                enabled=not options.get("no_secrets", False),
             )
 
             # 5. Scan SCA Dependencies & Vulnerabilities
-            sca_enabled = not (options.get("no_dependencies", False) or options.get("no_sca", False))
+            sca_enabled = not (
+                options.get("no_dependencies", False) or options.get("no_sca", False)
+            )
             dependencies_status, dependency_findings = self._run_optional_check(
                 self.dependencies_use_case.execute, local_path, enabled=sca_enabled
             )
+            vulnerabilities_use_case = (
+                self.vulnerabilities_use_case
+                or AnalyzeVulnerabilitiesUseCase(offline=True if options.get("offline") else None)
+            )
             vulnerabilities_status, vulnerability_findings = self._run_optional_check(
-                self.vulnerabilities_use_case.execute, local_path, enabled=sca_enabled
+                vulnerabilities_use_case.execute, local_path, enabled=sca_enabled
             )
 
             # Aggregate all multi-domain findings
@@ -121,7 +134,7 @@ class ScanOrchestrator:
                 else:
                     project_risk.overall_score = max(project_risk.overall_score, 20.0)
 
-            context.end_time = datetime.now(timezone.utc).isoformat()
+            context.end_time = datetime.now(UTC).isoformat()
             result = ScanResult(
                 context=context,
                 findings=all_findings,

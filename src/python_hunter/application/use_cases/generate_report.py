@@ -3,14 +3,22 @@
 Supports both CI artifact rendering and modern executive/compliance security reports.
 """
 
-from datetime import datetime, timezone
+import html as _html
 import json
 import os
 import platform
 import time
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
+# Import reporters to ensure registration in ReporterRegistry
+import python_hunter.infrastructure.reporting.csv_reporter
+import python_hunter.infrastructure.reporting.html_reporter
+import python_hunter.infrastructure.reporting.json_reporter
+import python_hunter.infrastructure.reporting.markdown_reporter
+import python_hunter.infrastructure.reporting.sarif_exporter
+import python_hunter.infrastructure.reporting.terminal  # noqa: F401
 from python_hunter import __version__
 from python_hunter.application.orchestrator.scan_context import ScanResult
 from python_hunter.application.orchestrator.scan_orchestrator import ScanOrchestrator
@@ -34,16 +42,6 @@ from python_hunter.domain.reporting.models import (
 )
 from python_hunter.infrastructure.reporting.base import ReporterRegistry
 
-# Import reporters to ensure registration in ReporterRegistry
-import python_hunter.infrastructure.reporting.csv_reporter  # noqa: F401
-import html as _html
-
-import python_hunter.infrastructure.reporting.html_reporter  # noqa: F401
-import python_hunter.infrastructure.reporting.json_reporter  # noqa: F401
-import python_hunter.infrastructure.reporting.markdown_reporter  # noqa: F401
-import python_hunter.infrastructure.reporting.sarif_exporter  # noqa: F401
-import python_hunter.infrastructure.reporting.terminal  # noqa: F401
-
 
 class GenerateReportUseCase:
     """Orchestrates security report generation, filtering, risk posture evaluation, and export."""
@@ -61,7 +59,9 @@ class GenerateReportUseCase:
     def build_report(self, target_path: str, *, require_complete: bool = False) -> SecurityReport:
         """Execute scan and assemble full normalized SecurityReport."""
         t0 = time.time()
-        findings, ast_summary, _ = self.security_use_case.execute(target_path, require_complete=require_complete)
+        findings, _, _ = self.security_use_case.execute(
+            target_path, require_complete=require_complete
+        )
 
         correlator = FindingCorrelator()
         deduped, attack_paths = correlator.correlate(findings)
@@ -87,7 +87,15 @@ class GenerateReportUseCase:
         analysis_meta = AnalysisMetadata(
             python_version=platform.python_version(),
             operating_system=platform.platform(),
-            enabled_analyzers=["ast", "secrets", "dependencies", "vulnerabilities", "git", "taint", "callgraph"],
+            enabled_analyzers=[
+                "ast",
+                "secrets",
+                "dependencies",
+                "vulnerabilities",
+                "git",
+                "taint",
+                "callgraph",
+            ],
         )
 
         perf = PerformanceMetrics(
@@ -144,24 +152,31 @@ class GenerateReportUseCase:
         policy_passed = result.exit_code == 0
 
         malware_findings = [
-            f for f in result.findings
+            f
+            for f in result.findings
             if getattr(f, "category", None) and f.category.value == "MALWARE_RISK"
         ]
         secret_findings = [
-            f for f in result.findings
+            f
+            for f in result.findings
             if getattr(f, "category", None) and f.category.value == "SECRET_LEAK"
         ]
         supply_findings = [
-            f for f in result.findings
+            f
+            for f in result.findings
             if getattr(f, "category", None)
             and f.category.value in ("SUPPLY_CHAIN", "VULNERABLE_DEPENDENCY", "DEPENDENCY")
         ]
         ast_findings = [
-            f for f in result.findings
+            f
+            for f in result.findings
             if f not in malware_findings and f not in secret_findings and f not in supply_findings
         ]
 
-        report_title = title or f"Executive Security Assurance Report: {os.path.basename(os.path.abspath(local_target))}"
+        report_title = (
+            title
+            or f"Executive Security Assurance Report: {os.path.basename(os.path.abspath(local_target))}"
+        )
         fmt = (format_type or "html").lower()
 
         data_bundle = {
@@ -170,7 +185,7 @@ class GenerateReportUseCase:
             "target": local_target,
             "organization": organization,
             "framework_id": fw_id,
-            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "timestamp": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
             "risk_score": risk_score,
             "policy_passed": policy_passed,
             "compliance_score": compliance_score,
@@ -185,6 +200,7 @@ class GenerateReportUseCase:
             "remediations": remediations,
             "components": components,
             "findings": result.findings,
+            "failed_checks": result.failed_checks,
         }
 
         if fmt == "json":
@@ -202,6 +218,7 @@ class GenerateReportUseCase:
             "compliance_grade": compliance_grade,
             "compliance_score": compliance_score,
             "findings_count": len(result.findings),
+            "failed_checks": result.failed_checks,
             "content": content,
         }
 
@@ -283,10 +300,18 @@ class GenerateReportUseCase:
 
     def _render_html(self, d: dict[str, Any]) -> str:
         """Render modern, responsive executive HTML report."""
-        risk_color = "#ef4444" if d["risk_score"] >= 70.0 else ("#f59e0b" if d["risk_score"] >= 40.0 else "#10b981")
+        risk_color = (
+            "#ef4444"
+            if d["risk_score"] >= 70.0
+            else ("#f59e0b" if d["risk_score"] >= 40.0 else "#10b981")
+        )
         gate_color = "#10b981" if d["policy_passed"] else "#ef4444"
         gate_text = "PASSED" if d["policy_passed"] else "FAILED"
-        grade_color = "#10b981" if d["compliance_grade"] in ("A", "B") else ("#f59e0b" if d["compliance_grade"] == "C" else "#ef4444")
+        grade_color = (
+            "#10b981"
+            if d["compliance_grade"] in ("A", "B")
+            else ("#f59e0b" if d["compliance_grade"] == "C" else "#ef4444")
+        )
 
         rem_rows = []
         for r in d["remediations"]:
@@ -304,28 +329,44 @@ class GenerateReportUseCase:
         for c in d["compliance_eval"].get("evaluated_controls", []):
             st = c.get("state")
             state_str = st.value if hasattr(st, "value") else str(st)
-            st_color = "#10b981" if state_str == "COMPLIANT" else ("#f59e0b" if state_str == "PARTIALLY_COMPLIANT" else "#ef4444")
+            st_color = (
+                "#10b981"
+                if state_str == "COMPLIANT"
+                else ("#f59e0b" if state_str == "PARTIALLY_COMPLIANT" else "#ef4444")
+            )
             ctrl_rows.append(
                 f"""<tr>
-                  <td><code>{_html.escape(str(c.get('control_id')))}</code></td>
-                  <td>{_html.escape(str(c.get('title')))}</td>
+                  <td><code>{_html.escape(str(c.get("control_id")))}</code></td>
+                  <td>{_html.escape(str(c.get("title")))}</td>
                   <td><span style="background:{st_color};color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:bold;">{state_str}</span></td>
-                  <td style="text-align:center;">{c.get('findings_count', 0)}</td>
+                  <td style="text-align:center;">{c.get("findings_count", 0)}</td>
                 </tr>"""
             )
 
         findings_rows = []
         for f in d["findings"][:50]:
             sev = f.severity.value if hasattr(f.severity, "value") else str(f.severity)
-            s_color = "#dc2626" if sev == "CRITICAL" else ("#ea580c" if sev == "HIGH" else ("#d97706" if sev == "MEDIUM" else "#16a34a"))
+            s_color = (
+                "#dc2626"
+                if sev == "CRITICAL"
+                else ("#ea580c" if sev == "HIGH" else ("#d97706" if sev == "MEDIUM" else "#16a34a"))
+            )
             line_no = f.location.line_start if f.location else 1
             findings_rows.append(
                 f"""<tr>
                   <td><span style="background:{s_color};color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:bold;">{sev}</span></td>
                   <td><code>{_html.escape(f.rule_id)}</code></td>
                   <td><strong>{_html.escape(f.title)}</strong><br><span style="color:#94a3b8;font-size:11px;">{_html.escape(f.file_path)}:{line_no}</span></td>
-                  <td style="font-family:monospace;font-size:12px;color:#cbd5e1;">{_html.escape(f.evidence or '-')}</td>
+                  <td style="font-family:monospace;font-size:12px;color:#cbd5e1;">{_html.escape(f.evidence or "-")}</td>
                 </tr>"""
+            )
+
+        incomplete = ""
+        if d["failed_checks"]:
+            incomplete = (
+                '<div class="section-card" role="alert" style="border-color:#ef4444;">'
+                f"<strong>Incomplete scan.</strong> Failed checks: {_html.escape(', '.join(d['failed_checks']))}. "
+                "Issues these checks would find are missing from this report.</div>"
             )
 
         return f"""<!DOCTYPE html>
@@ -333,7 +374,7 @@ class GenerateReportUseCase:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{_html.escape(d['title'])}</title>
+  <title>{_html.escape(d["title"])}</title>
   <style>
     :root {{
       --bg: #0b1120;
@@ -420,11 +461,11 @@ class GenerateReportUseCase:
   <div class="container">
     <div class="header">
       <div>
-        <h1>{_html.escape(d['title'])}</h1>
+        <h1>{_html.escape(d["title"])}</h1>
         <div class="meta">
-          Organization: <span class="badge-org">{_html.escape(d['organization'])}</span> &nbsp;|&nbsp;
-          Target: <code>{_html.escape(d['target'])}</code> &nbsp;|&nbsp;
-          Timestamp: {d['timestamp']}
+          Organization: <span class="badge-org">{_html.escape(d["organization"])}</span> &nbsp;|&nbsp;
+          Target: <code>{_html.escape(d["target"])}</code> &nbsp;|&nbsp;
+          Timestamp: {d["timestamp"]}
         </div>
       </div>
       <div>
@@ -434,26 +475,27 @@ class GenerateReportUseCase:
       </div>
     </div>
 
+    {incomplete}
     <div class="grid-kpi">
       <div class="kpi-card">
         <div class="kpi-label">Project Risk Score</div>
-        <div class="kpi-value" style="color:{risk_color};">{d['risk_score']:.1f}<span style="font-size:14px;color:#94a3b8;">/100</span></div>
-        <div class="kpi-sub">{"High Risk" if d['risk_score']>=70 else ("Medium Risk" if d['risk_score']>=40 else "Low Risk")}</div>
+        <div class="kpi-value" style="color:{risk_color};">{d["risk_score"]:.1f}<span style="font-size:14px;color:#94a3b8;">/100</span></div>
+        <div class="kpi-sub">{"High Risk" if d["risk_score"] >= 70 else ("Medium Risk" if d["risk_score"] >= 40 else "Low Risk")}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Compliance Grade</div>
-        <div class="kpi-value" style="color:{grade_color};">Grade {d['compliance_grade']}</div>
-        <div class="kpi-sub">{d['compliance_score']:.1f}% ({d['framework_id']})</div>
+        <div class="kpi-value" style="color:{grade_color};">Grade {d["compliance_grade"]}</div>
+        <div class="kpi-sub">{d["compliance_score"]:.1f}% ({d["framework_id"]})</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Critical / High Issues</div>
-        <div class="kpi-value" style="color:#ef4444;">{d['stats'].critical_count + d['stats'].high_count}</div>
-        <div class="kpi-sub">{d['stats'].critical_count} Critical, {d['stats'].high_count} High</div>
+        <div class="kpi-value" style="color:#ef4444;">{d["stats"].critical_count + d["stats"].high_count}</div>
+        <div class="kpi-sub">{d["stats"].critical_count} Critical, {d["stats"].high_count} High</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Total Findings</div>
-        <div class="kpi-value" style="color:var(--accent);">{d['findings_count']}</div>
-        <div class="kpi-sub">{d['stats'].medium_count} Med, {d['stats'].low_count} Low</div>
+        <div class="kpi-value" style="color:var(--accent);">{d["findings_count"]}</div>
+        <div class="kpi-sub">{d["stats"].medium_count} Med, {d["stats"].low_count} Low</div>
       </div>
     </div>
 
@@ -461,8 +503,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>Malware & Integrity</span>
-          <span style="color:{'#ef4444' if d['malware_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['malware_count']} Threat(s)
+          <span style="color:{"#ef4444" if d["malware_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["malware_count"]} Threat(s)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">PolinRider, tasks jacking, wipers, and trojan fonts.</div>
@@ -470,8 +512,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>Secrets & Credentials</span>
-          <span style="color:{'#ef4444' if d['secret_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['secret_count']} Leak(s)
+          <span style="color:{"#ef4444" if d["secret_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["secret_count"]} Leak(s)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">API tokens, private keys, database passwords.</div>
@@ -479,8 +521,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>Supply-Chain & SCA</span>
-          <span style="color:{'#f59e0b' if d['supply_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['supply_count']} Issue(s)
+          <span style="color:{"#f59e0b" if d["supply_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["supply_count"]} Issue(s)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">Typosquatting, unpinned packages, hook injections.</div>
@@ -488,8 +530,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>SAST & Code Vulnerabilities</span>
-          <span style="color:{'#f59e0b' if d['ast_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['ast_count']} Vulnerability(ies)
+          <span style="color:{"#f59e0b" if d["ast_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["ast_count"]} Vulnerability(ies)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">Injection sinks, command execution, insecure deserialization.</div>
@@ -508,13 +550,13 @@ class GenerateReportUseCase:
           </tr>
         </thead>
         <tbody>
-          {''.join(rem_rows) if rem_rows else '<tr><td colspan="5">No pending remediation priorities.</td></tr>'}
+          {"".join(rem_rows) if rem_rows else '<tr><td colspan="5">No pending remediation priorities.</td></tr>'}
         </tbody>
       </table>
     </div>
 
     <div class="section-card">
-      <h2>Compliance Benchmark Audit ({d['framework_id']})</h2>
+      <h2>Compliance Benchmark Audit ({d["framework_id"]})</h2>
       <table>
         <thead>
           <tr>
@@ -525,13 +567,13 @@ class GenerateReportUseCase:
           </tr>
         </thead>
         <tbody>
-          {''.join(ctrl_rows) if ctrl_rows else '<tr><td colspan="4">No controls assessed.</td></tr>'}
+          {"".join(ctrl_rows) if ctrl_rows else '<tr><td colspan="4">No controls assessed.</td></tr>'}
         </tbody>
       </table>
     </div>
 
     <div class="section-card">
-      <h2>Complete Findings Inventory ({min(50, d['findings_count'])})</h2>
+      <h2>Complete Findings Inventory ({min(50, d["findings_count"])})</h2>
       <table>
         <thead>
           <tr>
@@ -542,7 +584,7 @@ class GenerateReportUseCase:
           </tr>
         </thead>
         <tbody>
-          {''.join(findings_rows) if findings_rows else '<tr><td colspan="4">Zero security findings detected.</td></tr>'}
+          {"".join(findings_rows) if findings_rows else '<tr><td colspan="4">Zero security findings detected.</td></tr>'}
         </tbody>
       </table>
     </div>
@@ -579,27 +621,41 @@ class GenerateReportUseCase:
             "| Priority | Rule ID | Title | File / Line | Remediation |",
             "|---|---|---|---|---|",
         ]
+        if d["failed_checks"]:
+            lines[4:4] = [
+                "",
+                f"> **Incomplete scan.** Failed checks: {', '.join(d['failed_checks'])}. "
+                "Issues these checks would find are missing from this report.",
+            ]
         for r in d["remediations"]:
-            lines.append(f"| #{r.priority_level} | `{r.rule_id}` | {r.title} | `{r.file_path}:{r.line}` | {r.remediation_text} |")
+            lines.append(
+                f"| #{r.priority_level} | `{r.rule_id}` | {r.title} | `{r.file_path}:{r.line}` | {r.remediation_text} |"
+            )
 
-        lines.extend([
-            "",
-            "---",
-            "",
-            f"## 3. Compliance Framework Benchmark ({d['framework_id']})",
-            "| Control ID | Title | Status | Violations |",
-            "|---|---|---|---|",
-        ])
+        lines.extend(
+            [
+                "",
+                "---",
+                "",
+                f"## 3. Compliance Framework Benchmark ({d['framework_id']})",
+                "| Control ID | Title | Status | Violations |",
+                "|---|---|---|---|",
+            ]
+        )
         for c in d["compliance_eval"].get("evaluated_controls", []):
             st = c.get("state")
             state_str = st.value if hasattr(st, "value") else str(st)
-            lines.append(f"| `{c.get('control_id')}` | {c.get('title')} | `{state_str}` | {c.get('findings_count', 0)} |")
+            lines.append(
+                f"| `{c.get('control_id')}` | {c.get('title')} | `{state_str}` | {c.get('findings_count', 0)} |"
+            )
 
-        lines.extend([
-            "",
-            "---",
-            f"*Generated by Python Hunter v{__version__} Security Intelligence Platform*",
-        ])
+        lines.extend(
+            [
+                "",
+                "---",
+                f"*Generated by Python Hunter v{__version__} Security Intelligence Platform*",
+            ]
+        )
         return "\n".join(lines)
 
     def _render_json(self, d: dict[str, Any]) -> str:
@@ -612,6 +668,7 @@ class GenerateReportUseCase:
             "timestamp": d["timestamp"],
             "risk_score": d["risk_score"],
             "policy_passed": d["policy_passed"],
+            "failed_checks": d["failed_checks"],
             "compliance_grade": d["compliance_grade"],
             "compliance_score": d["compliance_score"],
             "framework_id": d["framework_id"],
@@ -633,7 +690,9 @@ class GenerateReportUseCase:
                 {
                     "control_id": c.get("control_id"),
                     "title": c.get("title"),
-                    "state": c.get("state").value if hasattr(c.get("state"), "value") else str(c.get("state")),
+                    "state": c.get("state").value
+                    if hasattr(c.get("state"), "value")
+                    else str(c.get("state")),
                     "findings_count": c.get("findings_count", 0),
                 }
                 for c in d["compliance_eval"].get("evaluated_controls", [])

@@ -34,7 +34,7 @@ python-hunter scan [TARGET] [OPTIONS]
 | `--clean` | Flag | `False` | Automatically disinfect detected malware threats (e.g. PolinRider / TasksJacker). |
 | `--no-secrets` | Flag | `False` | Skip credential and entropy scanning. |
 | `--no-dependencies`| Flag | `False` | Skip dependency manifest auditing and vulnerability matching. |
-| `--offline` | Flag | `False` | Strictly offline execution (no external OSV/PyPI advisory lookups). |
+| `--offline` | Flag | `False` | Use only cached OSV records; no network lookups. Packages missing from the cache are not checked. Same as `PYH_OFFLINE=1`. |
 | `--timeout` | Integer (seconds) | `None` | Total wall-clock timeout for remote Git clone operations. |
 | `--idle-timeout` | Integer (seconds) | `45` | Abort stalled Git clones if no data is received within this window. |
 

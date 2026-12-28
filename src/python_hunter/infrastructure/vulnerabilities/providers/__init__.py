@@ -5,7 +5,7 @@ from python_hunter.infrastructure.vulnerabilities.providers.fake import FakeVuln
 from python_hunter.infrastructure.vulnerabilities.providers.osv import OSVProvider
 
 __all__ = [
-    "OSVProvider",
     "CachedVulnerabilityProvider",
     "FakeVulnerabilityProvider",
+    "OSVProvider",
 ]

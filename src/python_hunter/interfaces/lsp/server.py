@@ -4,6 +4,7 @@ Provides real-time in-editor security diagnostics, CodeActions, and workspace co
 over standard input/output (stdio) or TCP sockets for VS Code, JetBrains, Neovim, and Sublime Text.
 """
 
+import contextlib
 import logging
 import socket
 import sys
@@ -36,7 +37,7 @@ class LSPServer:
     def handle_message(self, message: dict[str, Any], writer: BinaryIO) -> None:
         """Dispatches an incoming JSON-RPC 2.0 message."""
         msg_id = message.get("id")
-        method = message.get("method")
+        method = str(message.get("method") or "")
         params = message.get("params", {})
 
         # Notification handling (no id)
@@ -53,11 +54,8 @@ class LSPServer:
                 self._shutdown_received = True
                 write_lsp_message(writer, make_response(msg_id, None))
             elif method == "textDocument/codeAction":
-                res = self._on_code_action(params)
-                write_lsp_message(writer, make_response(msg_id, res))
-            elif method == "workspace/executeCommand":
-                res = self._on_execute_command(params, writer)
-                write_lsp_message(writer, make_response(msg_id, res))
+                actions = self._on_code_action(params)
+                write_lsp_message(writer, make_response(msg_id, actions))
             else:
                 # Unsupported method
                 write_lsp_message(
@@ -117,13 +115,8 @@ class LSPServer:
                     "change": int(TextDocumentSyncKind.FULL),
                     "save": {"includeText": True},
                 },
+                # Quick fixes carry their edits directly; the server offers no commands.
                 "codeActionProvider": True,
-                "executeCommandProvider": {
-                    "commands": [
-                        "python-hunter.scanWorkspace",
-                        "python-hunter.applyFix",
-                    ]
-                },
             },
             "serverInfo": {
                 "name": "python-hunter-lsp",
@@ -148,21 +141,6 @@ class LSPServer:
             diagnostics=diagnostics,
             document_text=doc_text,
         )
-
-    def _on_execute_command(self, params: dict[str, Any], writer: BinaryIO) -> dict[str, Any]:
-        """Handles LSP 'workspace/executeCommand' request."""
-        command = params.get("command")
-        args = params.get("arguments", [])
-
-        if command == "python-hunter.applyFix" and args:
-            uri = args[0]
-            with self.lock:
-                text = self.documents.get(uri)
-            # Re-publish diagnostics after applying fix
-            self._publish_diagnostics(uri, text, writer)
-            return {"applied": True}
-
-        return {"applied": False}
 
     def _publish_diagnostics(self, uri: str, content: str | None, writer: BinaryIO) -> None:
         """Analyzes document and dispatches 'textDocument/publishDiagnostics' notification."""
@@ -206,7 +184,7 @@ class LSPServer:
 
         try:
             while self.is_running:
-                client_sock, client_addr = server_sock.accept()
+                client_sock, _ = server_sock.accept()
                 thread = threading.Thread(
                     target=self._handle_tcp_client,
                     args=(client_sock,),
@@ -227,7 +205,5 @@ class LSPServer:
                     break
                 self.handle_message(msg, writer)
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 client_sock.close()
-            except Exception:
-                pass

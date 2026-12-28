@@ -14,6 +14,9 @@ from python_hunter.infrastructure.config.settings import Settings
 # Set before test modules are imported so scan records, PR analyses, and audit logs written
 # during the run never land in ~/.python-hunter.
 os.environ["PYH_DATA_DIR"] = tempfile.mkdtemp(prefix="pyh-test-data-")
+# Tests never query the live OSV API; vulnerability lookups use the (empty) local cache.
+# Tests of the online path inject a provider or patch the network call explicitly.
+os.environ["PYH_OFFLINE"] = "1"
 
 
 @pytest.fixture
@@ -32,8 +35,12 @@ def sample_scan(sample_project: Project) -> Scan:
 def sample_context(sample_project: Project, sample_scan: Scan) -> AnalysisContext:
     """Fixture providing a sample AnalysisContext."""
     files = [
-        TargetFile(relative_path="main.py", size_bytes=150, mime_type="text/x-python", is_python=True),
-        TargetFile(relative_path="utils.py", size_bytes=300, mime_type="text/x-python", is_python=True),
+        TargetFile(
+            relative_path="main.py", size_bytes=150, mime_type="text/x-python", is_python=True
+        ),
+        TargetFile(
+            relative_path="utils.py", size_bytes=300, mime_type="text/x-python", is_python=True
+        ),
     ]
     return AnalysisContext(scan_id=sample_scan.id, project=sample_project, target_files=files)
 

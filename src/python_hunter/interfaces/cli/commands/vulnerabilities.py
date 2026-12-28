@@ -11,9 +11,12 @@ from python_hunter.application.use_cases.analyze_vulnerabilities import (
 from python_hunter.domain.common.enums import Severity
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.vulnerabilities.models import VulnerabilityMatch
+from python_hunter.domain.vulnerabilities.providers.base import VulnerabilityLookupError
 
 
-def register_vulnerabilities_subcommand(subparsers: argparse._SubParsersAction) -> None:
+def register_vulnerabilities_subcommand(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register 'vulnerabilities' command into CLI argument parser."""
     parser = subparsers.add_parser(
         "vulnerabilities",
@@ -63,8 +66,13 @@ def run_vulnerabilities_command(args: list[str] | argparse.Namespace | None = No
             args = ["vulnerabilities", *args]
         parsed_args = parser.parse_args(args)
 
-    use_case = AnalyzeVulnerabilitiesUseCase(offline=parsed_args.offline)
-    result = use_case.execute(parsed_args.target)
+    # None, not False: without the flag, PYH_OFFLINE decides.
+    use_case = AnalyzeVulnerabilitiesUseCase(offline=True if parsed_args.offline else None)
+    try:
+        result = use_case.execute(parsed_args.target)
+    except VulnerabilityLookupError as e:
+        sys.stderr.write(f"Analysis Error: vulnerability lookup failed: {e}\n")
+        return 2
 
     if parsed_args.format == "json":
         _output_json(result)
@@ -82,38 +90,45 @@ def run_vulnerabilities_command(args: list[str] | argparse.Namespace | None = No
     return 0
 
 
+def _print(line: str) -> None:
+    sys.stdout.write(line + "\n")
+
+
 def _output_text(result: dict[str, Any], show_details: bool) -> None:
     """Format and print text summary to stdout."""
     inventory = result["inventory"]
     counts = result["status_counts"]
     findings: list[Finding] = result["findings"]
 
-    print("==========================================================")
-    print(" Python Hunter Vulnerability Intelligence Analysis")
-    print("==========================================================")
-    print(f"Dependencies Analyzed : {inventory.total_count}")
-    print(f"Vulnerability Database : {result['provider_name']}")
-    print(f"Database Status       : {result['provider_status']}")
-    print("----------------------------------------------------------")
-    print("Vulnerability Assessment Summary:")
-    print(f"  Confirmed Vulnerable : {counts['AFFECTED']}")
-    print(f"  Potentially Affected : {counts['POTENTIALLY_AFFECTED']}")
-    print(f"  Not Affected         : {counts['NOT_AFFECTED']}")
-    print(f"  Unknown Version      : {counts['UNKNOWN']}")
-    print(f"  Withdrawn Advisories : {counts['WITHDRAWN']}")
-    print("==========================================================")
+    _print("==========================================================")
+    _print(" Python Hunter Vulnerability Intelligence Analysis")
+    _print("==========================================================")
+    _print(f"Dependencies Analyzed : {inventory.total_count}")
+    _print(f"Vulnerability Database : {result['provider_name']}")
+    _print(f"Database Status       : {result['provider_status']}")
+    _print("----------------------------------------------------------")
+    _print("Vulnerability Assessment Summary:")
+    _print(f"  Confirmed Vulnerable : {counts['AFFECTED']}")
+    _print(f"  Potentially Affected : {counts['POTENTIALLY_AFFECTED']}")
+    _print(f"  Not Affected         : {counts['NOT_AFFECTED']}")
+    _print(f"  Unknown Version      : {counts['UNKNOWN']}")
+    _print(f"  Withdrawn Advisories : {counts['WITHDRAWN']}")
+    _print("==========================================================")
 
     if findings:
-        print(f"\n[!] Identified {len(findings)} Vulnerability Findings:")
+        _print(f"\n[!] Identified {len(findings)} Vulnerability Findings:")
         for idx, f in enumerate(findings, start=1):
-            print(f"\n{idx}. [{f.severity.value}] {f.rule_id}: {f.title}")
-            print(f"   Manifest : {f.file_path}")
-            print(f"   Details  : {f.description}")
+            _print(f"\n{idx}. [{f.severity.value}] {f.rule_id}: {f.title}")
+            _print(f"   Manifest : {f.file_path}")
+            _print(f"   Details  : {f.description}")
             if show_details:
-                print(f"   Evidence : {f.evidence}")
-                print(f"   Fix      : {f.remediation}")
-    else:
-        print("\n[+] No vulnerable dependencies identified.")
+                _print(f"   Evidence : {f.evidence}")
+                _print(f"   Fix      : {f.remediation}")
+    elif not result["uncached_packages"]:
+        _print("\n[+] No vulnerable dependencies identified.")
+
+    if result["uncached_packages"]:
+        _print(f"\n[!] Not checked (no offline record): {', '.join(result['uncached_packages'])}")
 
 
 def _output_json(result: dict[str, Any]) -> None:
@@ -129,6 +144,7 @@ def _output_json(result: dict[str, Any]) -> None:
             "provider_status": result["provider_status"],
             "status_counts": result["status_counts"],
             "findings_count": len(findings),
+            "uncached_packages": result["uncached_packages"],
         },
         "matches": [
             {
@@ -159,4 +175,4 @@ def _output_json(result: dict[str, Any]) -> None:
             for f in findings
         ],
     }
-    print(json.dumps(out, indent=2))
+    _print(json.dumps(out, indent=2))

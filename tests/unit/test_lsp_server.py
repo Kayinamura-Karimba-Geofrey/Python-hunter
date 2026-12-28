@@ -6,6 +6,9 @@ import os
 import tempfile
 import unittest
 
+from python_hunter.domain.common.enums import Severity
+from python_hunter.domain.vulnerabilities.models import AffectedRange, Vulnerability
+from python_hunter.infrastructure.vulnerabilities.providers.fake import FakeVulnerabilityProvider
 from python_hunter.interfaces.cli.commands.diagnostics import run_diagnostics_command
 from python_hunter.interfaces.lsp.analyzer import LSPSecurityAnalyzer
 from python_hunter.interfaces.lsp.protocol import (
@@ -69,24 +72,58 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
             self.assertEqual(d["source"], "python-hunter")
 
     def test_requirements_diagnostics(self) -> None:
-        """Verify dependency diagnostics on requirements.txt."""
-        reqs = "requests<2.31.0\n" "urllib3\n" "flask==3.0.0\n"
-        uri = "file:///tmp/requirements.txt"
-        diagnostics = self.analyzer.analyze_document(uri, content=reqs)
-
-        self.assertGreaterEqual(len(diagnostics), 2)
-        codes = [d["code"] for d in diagnostics]
-        self.assertIn("PYH-DEP-001", codes)  # Unpinned urllib3
-        self.assertIn("PYH-DEP-002", codes)  # Vulnerable requests
-
-        # Verify line positions (0-indexed)
-        unpinned = next(
-            d for d in diagnostics if d["code"] == "PYH-DEP-001" and "urllib3" in d["message"]
+        """Unpinned lines are flagged; exact pins are checked against cached advisories."""
+        provider = FakeVulnerabilityProvider()
+        provider.add_vulnerability(
+            "requests",
+            Vulnerability(
+                id="GHSA-test",
+                summary="Header leak",
+                affected_package="requests",
+                affected_ranges=[
+                    AffectedRange("ECOSYSTEM", [{"introduced": "0"}, {"fixed": "2.20.0"}])
+                ],
+                fixed_versions=["2.20.0"],
+                severity=Severity.HIGH,
+            ),
         )
-        self.assertEqual(unpinned["range"]["start"]["line"], 1)  # line 2 (urllib3)
+        analyzer = LSPSecurityAnalyzer(vulnerability_provider=provider)
+        reqs = "requests==2.19.0  # http\nurllib3\nflask[async]==3.0.0\n"
+        uri = "file:///tmp/requirements.txt"
+        diagnostics = analyzer.analyze_document(uri, content=reqs)
+
+        by_code = {(d["code"], d["range"]["start"]["line"]) for d in diagnostics}
+        self.assertEqual(by_code, {("PYH-DEP-002", 0), ("PYH-DEP-001", 1)})
 
         vuln = next(d for d in diagnostics if d["code"] == "PYH-DEP-002")
-        self.assertEqual(vuln["range"]["start"]["line"], 0)  # line 1 (requests)
+        self.assertIn("GHSA-test", vuln["message"])
+
+        # The quick fix is a real edit to the published fixed version.
+        actions = analyzer.generate_code_actions(uri, vuln["range"], [vuln])
+        fix = next(a for a in actions if a["title"].startswith("Security Fix"))
+        edit = fix["edit"]["changes"][uri][0]
+        self.assertEqual(edit["newText"], "requests==2.20.0  # http")
+        self.assertEqual(edit["range"]["start"], {"line": 0, "character": 0})
+
+        # Unpinned findings have no fix to apply, so they offer no "Security Fix".
+        unpinned = next(d for d in diagnostics if d["code"] == "PYH-DEP-001")
+        titles = [
+            a["title"] for a in analyzer.generate_code_actions(uri, unpinned["range"], [unpinned])
+        ]
+        self.assertFalse(any(t.startswith("Security Fix") for t in titles))
+
+    def test_pyproject_diagnostics_ignore_non_dependency_strings(self) -> None:
+        content = (
+            "[project]\n"
+            'name = "requests"\n'
+            'version = "0.1.0"\n'
+            'dependencies = ["httpx>=0.27", "rich==13.7.0"]\n'
+        )
+        diagnostics = self.analyzer.analyze_document("file:///tmp/pyproject.toml", content=content)
+
+        self.assertEqual([d["code"] for d in diagnostics], ["PYH-DEP-001"])
+        self.assertIn("httpx", diagnostics[0]["message"])
+        self.assertEqual(diagnostics[0]["range"]["start"]["line"], 3)
 
     def test_malware_ioc_diagnostics(self) -> None:
         """A known campaign marker in a plain source file is reported, not lost to an error."""
@@ -209,7 +246,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
             self.assertEqual(exit_code, 0)
             output_str = out.getvalue()
             self.assertIn("requirements.txt:1:1:", output_str)
-            self.assertIn("[PYH-DEP-002]", output_str)
+            self.assertIn("[PYH-DEP-001]", output_str)
 
             # JSON format
             out_json = io.StringIO()
