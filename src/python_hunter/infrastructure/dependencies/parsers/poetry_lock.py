@@ -2,6 +2,7 @@
 
 import os
 import tomllib
+
 from python_hunter.domain.dependencies.models import (
     Dependency,
     DependencySource,
@@ -24,10 +25,7 @@ class PoetryLockParser(BaseManifestParser):
 
     def parse(self, file_path: str, content: str) -> list[Dependency]:
         dependencies: list[Dependency] = []
-        try:
-            data = tomllib.loads(content)
-        except Exception:
-            return dependencies
+        data = tomllib.loads(content)
 
         packages = data.get("package", [])
         if not isinstance(packages, list):

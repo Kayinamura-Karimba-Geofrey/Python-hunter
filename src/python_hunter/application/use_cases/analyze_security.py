@@ -99,6 +99,8 @@ class AnalyzeSecurityUseCase:
 
         # Run dependency analysis scan
         dep_result = self.dependencies_use_case.execute(target_path)
+        if require_complete and dep_result.get("files_failed"):
+            raise AnalyzerError("Dependency analysis was incomplete.")
         dep_findings = cast(list[Finding], dep_result.get("findings", []))
 
         # Run vulnerability intelligence scan

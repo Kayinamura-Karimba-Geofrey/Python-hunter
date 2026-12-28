@@ -64,6 +64,7 @@ class ManifestType(str, Enum):
     POETRY_LOCK = "poetry.lock"
     UV_LOCK = "uv.lock"
     SETUP_PY = "setup.py"
+    SETUP_CFG = "setup.cfg"
     PACKAGE_JSON = "package.json"
     PACKAGE_LOCK_JSON = "package-lock.json"
     YARN_LOCK = "yarn.lock"

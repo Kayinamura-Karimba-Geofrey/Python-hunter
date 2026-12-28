@@ -1,6 +1,8 @@
 """Analyze Dependencies Application Use Case."""
 
+import logging
 import os
+
 from python_hunter.application.use_cases.discover_project import DiscoverProjectUseCase
 from python_hunter.domain.dependencies.models import (
     Dependency,
@@ -17,6 +19,8 @@ from python_hunter.domain.dependencies.providers import (
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.infrastructure.dependencies.parsers import get_all_manifest_parsers
 from python_hunter.rules.dependencies import get_all_dependency_rules
+
+logger = logging.getLogger(__name__)
 
 
 class AnalyzeDependenciesUseCase:
@@ -45,6 +49,7 @@ class AnalyzeDependenciesUseCase:
 
         discovered_deps: list[Dependency] = []
         parsed_manifests: set[str] = set()
+        unparsed_manifests: list[str] = []
         pkg_manager = PackageManager.UNKNOWN
 
         for file_path in manifest_files:
@@ -59,8 +64,9 @@ class AnalyzeDependenciesUseCase:
                         parsed_manifests.add(rel_path)
                         if pkg_manager == PackageManager.UNKNOWN:
                             pkg_manager = parser.package_manager
-                    except Exception:
-                        continue
+                    except Exception as exc:
+                        logger.warning("Could not parse %s, not checked: %s", rel_path, exc)
+                        unparsed_manifests.append(rel_path)
 
         # Check metadata enrichment (e.g. yanked versions)
         for dep in discovered_deps:
@@ -108,20 +114,25 @@ class AnalyzeDependenciesUseCase:
         all_findings: list[Finding] = []
         seen_fingerprints: set[str] = set()
 
+        rules_failed = 0
         for rule in self.rules:
             try:
                 rule_findings = rule.evaluate(inventory, root_path)
-                for f in rule_findings:
-                    if f.fingerprint not in seen_fingerprints:
-                        seen_fingerprints.add(f.fingerprint)
-                        all_findings.append(f)
-            except Exception:
-                continue
+                for finding in rule_findings:
+                    if finding.fingerprint not in seen_fingerprints:
+                        seen_fingerprints.add(finding.fingerprint)
+                        all_findings.append(finding)
+            except Exception as exc:
+                logger.warning("Dependency rule %s failed: %s", type(rule).__name__, exc)
+                rules_failed += 1
 
         return {
             "project_name": project_name,
             "project_path": root_path,
             "manifests": list(parsed_manifests),
+            "unparsed_manifests": unparsed_manifests,
+            # Non-zero marks the check as incomplete, so the security gate does not pass.
+            "files_failed": len(unparsed_manifests) + rules_failed,
             "inventory": inventory,
             "findings": all_findings,
         }

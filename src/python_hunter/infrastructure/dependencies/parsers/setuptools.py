@@ -4,6 +4,7 @@ import ast
 import configparser
 import os
 import re
+
 from python_hunter.domain.dependencies.models import (
     Dependency,
     DependencySource,
@@ -35,10 +36,7 @@ class SetuptoolsParser(BaseManifestParser):
     def _parse_setup_cfg(self, file_path: str, content: str) -> list[Dependency]:
         dependencies: list[Dependency] = []
         cfg = configparser.ConfigParser()
-        try:
-            cfg.read_string(content)
-        except Exception:
-            return dependencies
+        cfg.read_string(content)
 
         if cfg.has_option("options", "install_requires"):
             req_str = cfg.get("options", "install_requires")
@@ -64,17 +62,13 @@ class SetuptoolsParser(BaseManifestParser):
         """Pure static AST parsing of setup.py looking for setup(install_requires=[...])."""
         dependencies: list[Dependency] = []
         import textwrap
-        content = textwrap.dedent(content)
-        try:
-            tree = ast.parse(content)
-        except Exception:
-            return dependencies
 
-        def _get_str(node: ast.AST) -> str | None:
+        content = textwrap.dedent(content)
+        tree = ast.parse(content)
+
+        def _get_str(node: ast.AST | None) -> str | None:
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 return node.value
-            if hasattr(node, "s") and isinstance(getattr(node, "s"), str):
-                return getattr(node, "s")
             return None
 
         class SetupVisitor(ast.NodeVisitor):
@@ -91,13 +85,15 @@ class SetuptoolsParser(BaseManifestParser):
 
                 if func_name == "setup":
                     for kw in node.keywords:
-                        if kw.arg == "install_requires" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                        if kw.arg == "install_requires" and isinstance(
+                            kw.value, (ast.List, ast.Tuple)
+                        ):
                             for elt in kw.value.elts:
                                 val = _get_str(elt)
                                 if val:
                                     visitor_self.install_requires.append(val)
                         elif kw.arg == "extras_require" and isinstance(kw.value, ast.Dict):
-                            for k, v in zip(kw.value.keys, kw.value.values):
+                            for k, v in zip(kw.value.keys, kw.value.values, strict=True):
                                 k_val = _get_str(k)
                                 if k_val and isinstance(v, (ast.List, ast.Tuple)):
                                     group_reqs = []
@@ -125,7 +121,9 @@ class SetuptoolsParser(BaseManifestParser):
 
         return dependencies
 
-    def _create_dep(self, req_str: str, file_path: str, is_dev: bool, extra: str = "") -> Dependency | None:
+    def _create_dep(
+        self, req_str: str, file_path: str, is_dev: bool, extra: str = ""
+    ) -> Dependency | None:
         line = req_str.strip()
         if not line or line.startswith("#"):
             return None

@@ -3,6 +3,7 @@
 import os
 import tomllib
 from typing import Any
+
 from python_hunter.domain.dependencies.models import (
     Dependency,
     DependencySource,
@@ -25,10 +26,7 @@ class PyProjectParser(BaseManifestParser):
 
     def parse(self, file_path: str, content: str) -> list[Dependency]:
         dependencies: list[Dependency] = []
-        try:
-            data = tomllib.loads(content)
-        except Exception:
-            return dependencies
+        data = tomllib.loads(content)
 
         # 1. Standard PEP 621 [project.dependencies]
         project = data.get("project", {})
@@ -47,7 +45,9 @@ class PyProjectParser(BaseManifestParser):
                     is_dev = group_name.lower() in ("dev", "test", "lint", "typing")
                     if isinstance(group_list, list):
                         for req in group_list:
-                            dep = self._parse_pep621_req(req, file_path, is_dev=is_dev, extra=group_name)
+                            dep = self._parse_pep621_req(
+                                req, file_path, is_dev=is_dev, extra=group_name
+                            )
                             if dep:
                                 dep.is_optional = True
                                 dependencies.append(dep)
@@ -85,7 +85,9 @@ class PyProjectParser(BaseManifestParser):
                             g_deps = group_data.get("dependencies", {})
                             if isinstance(g_deps, dict):
                                 for name, spec in g_deps.items():
-                                    dep = self._parse_poetry_spec(name, spec, file_path, is_dev=is_dev, extra=group_name)
+                                    dep = self._parse_poetry_spec(
+                                        name, spec, file_path, is_dev=is_dev, extra=group_name
+                                    )
                                     if dep:
                                         dependencies.append(dep)
 
@@ -107,6 +109,7 @@ class PyProjectParser(BaseManifestParser):
 
         # Extract name and constraint
         import re
+
         match = re.match(r"^([A-Za-z0-9_\-\.]+)(?:\[(.*?)\])?\s*(.*)$", line)
         if not match:
             return None

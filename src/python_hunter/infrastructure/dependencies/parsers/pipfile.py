@@ -3,6 +3,7 @@
 import json
 import os
 import tomllib
+
 from python_hunter.domain.dependencies.models import (
     Dependency,
     DependencySource,
@@ -33,17 +34,20 @@ class PipfileParser(BaseManifestParser):
 
     def _parse_pipfile(self, file_path: str, content: str) -> list[Dependency]:
         dependencies: list[Dependency] = []
-        try:
-            data = tomllib.loads(content)
-        except Exception:
-            return dependencies
+        data = tomllib.loads(content)
 
         sections = [("packages", False), ("dev-packages", True)]
         for sec_name, is_dev in sections:
             sec_data = data.get(sec_name, {})
             if isinstance(sec_data, dict):
                 for name, spec in sec_data.items():
-                    constraint = spec if isinstance(spec, str) else str(spec.get("version", "")) if isinstance(spec, dict) else ""
+                    constraint = (
+                        spec
+                        if isinstance(spec, str)
+                        else str(spec.get("version", ""))
+                        if isinstance(spec, dict)
+                        else ""
+                    )
                     types = {DependencyType.DEVELOPMENT if is_dev else DependencyType.RUNTIME}
                     dependencies.append(
                         Dependency(
@@ -60,10 +64,7 @@ class PipfileParser(BaseManifestParser):
 
     def _parse_lockfile(self, file_path: str, content: str) -> list[Dependency]:
         dependencies: list[Dependency] = []
-        try:
-            data = json.loads(content)
-        except Exception:
-            return dependencies
+        data = json.loads(content)
 
         sections = [("default", False), ("develop", True)]
         for sec_name, is_dev in sections:

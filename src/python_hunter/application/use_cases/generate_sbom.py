@@ -68,6 +68,7 @@ class GenerateSBOMUseCase:
             or ("1.5" if format_type.lower() == "cyclonedx" else "2.3"),
             "components_count": len(inventory.dependencies),
             "manifests": inventory.manifests,
+            "unparsed_manifests": dep_result["unparsed_manifests"],
             "sbom": sbom_data,
             "sbom_json": sbom_json,
         }

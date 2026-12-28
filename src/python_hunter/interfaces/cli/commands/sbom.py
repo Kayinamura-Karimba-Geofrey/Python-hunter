@@ -6,7 +6,9 @@ import sys
 from python_hunter.application.use_cases.generate_sbom import GenerateSBOMUseCase
 
 
-def register_sbom_command(subparsers: argparse._SubParsersAction) -> None:
+def register_sbom_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the sbom command."""
     parser = subparsers.add_parser(
         "sbom", help="Generate CycloneDX 1.5 or SPDX 2.3 Software Bill of Materials (SBOM)"
@@ -82,6 +84,9 @@ def run_sbom_command(args: list[str] | argparse.Namespace) -> int:
         else:
             sys.stdout.write(sbom_output + "\n")
 
+        if result["unparsed_manifests"]:
+            sys.stderr.write("Error: SBOM is incomplete, some manifests could not be parsed.\n")
+            return 1
         return 0
     except Exception as e:
         sys.stderr.write(f"Error generating SBOM: {e}\n")
