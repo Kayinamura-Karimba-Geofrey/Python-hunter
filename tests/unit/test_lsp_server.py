@@ -1,4 +1,3 @@
-
 """Unit tests for Python Hunter Language Server Protocol (LSP) and Diagnostics Engine."""
 
 import io
@@ -40,7 +39,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
 
         stream.seek(0)
         parsed = read_lsp_message(stream)
-        self.assertIsNotNone(parsed)
+        assert parsed is not None
         self.assertEqual(parsed["id"], 1)
         self.assertEqual(parsed["method"], "testMethod")
         self.assertEqual(parsed["params"]["key"], "val")
@@ -71,11 +70,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
 
     def test_requirements_diagnostics(self) -> None:
         """Verify dependency diagnostics on requirements.txt."""
-        reqs = (
-            "requests<2.31.0\n"
-            "urllib3\n"
-            "flask==3.0.0\n"
-        )
+        reqs = "requests<2.31.0\n" "urllib3\n" "flask==3.0.0\n"
         uri = "file:///tmp/requirements.txt"
         diagnostics = self.analyzer.analyze_document(uri, content=reqs)
 
@@ -85,11 +80,21 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
         self.assertIn("PYH-DEP-002", codes)  # Vulnerable requests
 
         # Verify line positions (0-indexed)
-        unpinned = next(d for d in diagnostics if d["code"] == "PYH-DEP-001" and "urllib3" in d["message"])
+        unpinned = next(
+            d for d in diagnostics if d["code"] == "PYH-DEP-001" and "urllib3" in d["message"]
+        )
         self.assertEqual(unpinned["range"]["start"]["line"], 1)  # line 2 (urllib3)
 
         vuln = next(d for d in diagnostics if d["code"] == "PYH-DEP-002")
         self.assertEqual(vuln["range"]["start"]["line"], 0)  # line 1 (requests)
+
+    def test_malware_ioc_diagnostics(self) -> None:
+        """A known campaign marker in a plain source file is reported, not lost to an error."""
+        # Built from parts so this test file itself does not carry the marker.
+        content = "var k = '" + "Cot%" + "3t=shtP" + "';\n"
+        diagnostics = self.analyzer.analyze_document("file:///tmp/loader.js", content=content)
+
+        self.assertIn("PYH-MAL-004", [d["code"] for d in diagnostics])
 
     def test_package_json_diagnostics(self) -> None:
         """Verify NPM dependency diagnostics on package.json."""
@@ -124,7 +129,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
         self.server.handle_message(init_req, writer)
         writer.seek(0)
         init_resp = read_lsp_message(writer)
-        self.assertIsNotNone(init_resp)
+        assert init_resp is not None
         self.assertEqual(init_resp["id"], 1)
         self.assertIn("capabilities", init_resp["result"])
         self.assertTrue(init_resp["result"]["capabilities"]["codeActionProvider"])
@@ -148,7 +153,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
         self.server.handle_message(open_notif, writer)
         writer.seek(0)
         diag_notif = read_lsp_message(writer)
-        self.assertIsNotNone(diag_notif)
+        assert diag_notif is not None
         self.assertEqual(diag_notif["method"], "textDocument/publishDiagnostics")
         self.assertEqual(diag_notif["params"]["uri"], doc_uri)
         diags = diag_notif["params"]["diagnostics"]
@@ -169,7 +174,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
         self.server.handle_message(action_req, writer)
         writer.seek(0)
         action_resp = read_lsp_message(writer)
-        self.assertIsNotNone(action_resp)
+        assert action_resp is not None
         self.assertEqual(action_resp["id"], 2)
         actions = action_resp["result"]
         self.assertGreaterEqual(len(actions), 1)
@@ -181,7 +186,7 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
         self.server.handle_message(shutdown_req, writer)
         writer.seek(0)
         shutdown_resp = read_lsp_message(writer)
-        self.assertIsNotNone(shutdown_resp)
+        assert shutdown_resp is not None
         self.assertIsNone(shutdown_resp["result"])
 
     def test_cli_diagnostics_command(self) -> None:
@@ -197,7 +202,9 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
 
             out = io.StringIO()
             with redirect_stdout(out):
-                exit_code = run_diagnostics_command([file_path, "--format", "gcc", "--fail-on", "none"])
+                exit_code = run_diagnostics_command(
+                    [file_path, "--format", "gcc", "--fail-on", "none"]
+                )
 
             self.assertEqual(exit_code, 0)
             output_str = out.getvalue()
@@ -207,7 +214,9 @@ class TestLSPServerAndDiagnostics(unittest.TestCase):
             # JSON format
             out_json = io.StringIO()
             with redirect_stdout(out_json):
-                exit_code = run_diagnostics_command([file_path, "--format", "json", "--fail-on", "none"])
+                exit_code = run_diagnostics_command(
+                    [file_path, "--format", "json", "--fail-on", "none"]
+                )
 
             self.assertEqual(exit_code, 0)
             data = json.loads(out_json.getvalue())

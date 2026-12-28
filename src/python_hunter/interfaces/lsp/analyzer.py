@@ -8,10 +8,11 @@ Performs real-time, in-editor security analysis across:
 """
 
 import json
+import logging
 import os
 import re
-from typing import Any
 import uuid
+from typing import Any
 
 from python_hunter.domain.analysis.context import AnalysisContext
 from python_hunter.domain.ast.models import ASTAnalysisSummary
@@ -31,11 +32,33 @@ from python_hunter.interfaces.lsp.protocol import (
 )
 from python_hunter.rules.ast import get_default_registry
 
+logger = logging.getLogger(__name__)
+
 
 class LSPSecurityAnalyzer:
     """Performs real-time in-editor security linting and translates findings to LSP diagnostics."""
 
-    PYTHON_RECOMMENDATIONS: dict[str, str] = DependencyFixEngine.DEFAULT_PINNED_VERSIONS
+    # Static editor hints only. These go stale and should come from the advisory database.
+    PYTHON_RECOMMENDATIONS: dict[str, str] = {
+        "requests": "2.31.0",
+        "urllib3": "2.0.7",
+        "flask": "3.0.0",
+        "django": "4.2.11",
+        "fastapi": "0.109.2",
+        "pydantic": "2.6.1",
+        "jinja2": "3.1.3",
+        "werkzeug": "3.0.1",
+        "cryptography": "42.0.4",
+        "pyyaml": "6.0.1",
+        "pillow": "10.2.0",
+        "aiohttp": "3.9.3",
+        "numpy": "1.26.4",
+        "pytest": "8.0.2",
+        "pytest-cov": "4.1.0",
+        "hypothesis": "6.99.0",
+        "colorama": "0.4.6",
+        "click": "8.1.7",
+    }
     NPM_RECOMMENDATIONS: dict[str, str] = {
         "lodash": "4.17.21",
         "express": "4.19.2",
@@ -74,7 +97,11 @@ class LSPSecurityAnalyzer:
         ext = ext.lower()
 
         # 1. Dependency manifest analysis
-        if base_name in ("requirements.txt", "requirements-dev.txt", "requirements.in") or base_name.startswith("requirements"):
+        if base_name in (
+            "requirements.txt",
+            "requirements-dev.txt",
+            "requirements.in",
+        ) or base_name.startswith("requirements"):
             findings.extend(self._analyze_requirements_content(file_path, content))
         elif base_name == "package.json":
             findings.extend(self._analyze_package_json_content(file_path, content))
@@ -109,15 +136,18 @@ class LSPSecurityAnalyzer:
             rule_findings, _ = self.rule_engine.evaluate_rules(summary, context)
             findings.extend(rule_findings)
         except Exception:
-            pass
+            # One failing engine must not take down editor diagnostics; keep a trace of it.
+            logger.debug("Rule engine failed for %s", file_path, exc_info=True)
 
         # Secrets Detection
         try:
-            dummy_ctx = AnalysisContext(scan_id=str(uuid.uuid4()), project=Project(name="editor_session", root_path="."))
+            dummy_ctx = AnalysisContext(
+                scan_id=str(uuid.uuid4()), project=Project(name="editor_session", root_path=".")
+            )
             sec_findings = self.secret_engine.scan_file(file_path, content, dummy_ctx)
             findings.extend(sec_findings)
         except Exception:
-            pass
+            logger.debug("Secret scan failed for %s", file_path, exc_info=True)
 
         # Malware IoCs
         findings.extend(self._check_ioc_signatures(file_path, content))
@@ -152,7 +182,12 @@ class LSPSecurityAnalyzer:
                         title=f"Unpinned Python Dependency: {pkg_name}",
                         description=f"Package '{pkg_name}' is declared without a strict version pin ('=='). Unpinned dependencies invite supply-chain tampering and breaking changes.",
                         file_path=file_path,
-                        location=Location(line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line)),
+                        location=Location(
+                            line_start=idx + 1,
+                            line_end=idx + 1,
+                            column_start=0,
+                            column_end=len(line),
+                        ),
                         evidence=line,
                         remediation=f"Pin to a verified secure version: {pkg_name}=={rec_ver}",
                     )
@@ -180,7 +215,12 @@ class LSPSecurityAnalyzer:
                             title=f"Vulnerable Dependency Version: {pkg_name}{spec}",
                             description=f"Declared version {spec} contains known security vulnerabilities. Safe patched release is {safe_ver}+.",
                             file_path=file_path,
-                            location=Location(line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line)),
+                            location=Location(
+                                line_start=idx + 1,
+                                line_end=idx + 1,
+                                column_start=0,
+                                column_end=len(line),
+                            ),
                             evidence=line,
                             remediation=f"Bump '{pkg_name}' to '=={safe_ver}'",
                         )
@@ -219,7 +259,12 @@ class LSPSecurityAnalyzer:
                         line_idx = idx
                         break
 
-                loc = Location(line_start=line_idx + 1, line_end=line_idx + 1, column_start=0, column_end=len(lines[line_idx]) if line_idx < len(lines) else 80)
+                loc = Location(
+                    line_start=line_idx + 1,
+                    line_end=line_idx + 1,
+                    column_start=0,
+                    column_end=len(lines[line_idx]) if line_idx < len(lines) else 80,
+                )
 
                 # Check malicious
                 if pkg_lower in known_malicious_npm:
@@ -233,13 +278,19 @@ class LSPSecurityAnalyzer:
                             description=f"Package '{pkg}' is documented malware: {known_malicious_npm[pkg_lower]}",
                             file_path=file_path,
                             location=loc,
-                            evidence=lines[line_idx] if line_idx < len(lines) else f'"{pkg}": "{ver}"',
+                            evidence=lines[line_idx]
+                            if line_idx < len(lines)
+                            else f'"{pkg}": "{ver}"',
                             remediation=f"Immediately uninstall '{pkg}' and audit repository for persistent backdoors.",
                         )
                     )
 
                 # Check unpinned / wildcards
-                if str(ver).strip() in ("*", "latest") or str(ver).startswith("^") or str(ver).startswith("~"):
+                if (
+                    str(ver).strip() in ("*", "latest")
+                    or str(ver).startswith("^")
+                    or str(ver).startswith("~")
+                ):
                     rec_ver = self.NPM_RECOMMENDATIONS.get(pkg_lower, "pinned-version")
                     findings.append(
                         Finding(
@@ -251,8 +302,10 @@ class LSPSecurityAnalyzer:
                             description=f"Dependency '{pkg}' uses wildcard or non-strict version range '{ver}'. Pin with exact version.",
                             file_path=file_path,
                             location=loc,
-                            evidence=lines[line_idx] if line_idx < len(lines) else f'"{pkg}": "{ver}"',
-                            remediation=f"Pin to exact version: \"{pkg}\": \"{rec_ver}\"",
+                            evidence=lines[line_idx]
+                            if line_idx < len(lines)
+                            else f'"{pkg}": "{ver}"',
+                            remediation=f'Pin to exact version: "{pkg}": "{rec_ver}"',
                         )
                     )
 
@@ -271,7 +324,9 @@ class LSPSecurityAnalyzer:
                                 description=f"NPM package '{pkg}@{ver}' is vulnerable. Safe patched version is {safe_ver}.",
                                 file_path=file_path,
                                 location=loc,
-                                evidence=lines[line_idx] if line_idx < len(lines) else f'"{pkg}": "{ver}"',
+                                evidence=lines[line_idx]
+                                if line_idx < len(lines)
+                                else f'"{pkg}": "{ver}"',
                                 remediation=f"Bump to '{safe_ver}'",
                             )
                         )
@@ -295,7 +350,9 @@ class LSPSecurityAnalyzer:
 
             if pkg_name in self.PYTHON_RECOMMENDATIONS:
                 safe_ver = self.PYTHON_RECOMMENDATIONS[pkg_name]
-                loc = Location(line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line))
+                loc = Location(
+                    line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line)
+                )
                 if not spec or "^" in spec or "~=" in spec or ">=" in spec or "<" in spec:
                     findings.append(
                         Finding(
@@ -320,11 +377,13 @@ class LSPSecurityAnalyzer:
 
         # Secrets scanning
         try:
-            dummy_ctx = AnalysisContext(scan_id=str(uuid.uuid4()), project=Project(name="editor_session", root_path="."))
+            dummy_ctx = AnalysisContext(
+                scan_id=str(uuid.uuid4()), project=Project(name="editor_session", root_path=".")
+            )
             sec_findings = self.secret_engine.scan_file(file_path, content, dummy_ctx)
             findings.extend(sec_findings)
         except Exception:
-            pass
+            logger.debug("Secret scan failed for %s", file_path, exc_info=True)
 
         # PolinRider IoC signatures
         findings.extend(self._check_ioc_signatures(file_path, content))
@@ -348,11 +407,16 @@ class LSPSecurityAnalyzer:
                             rule_id=rule_id,
                             severity=Severity.CRITICAL,
                             confidence=Confidence.HIGH,
-                            category=Category.MALWARE,
+                            category=Category.MALWARE_RISK,
                             title=f"Malware Signature Detected: {desc}",
                             description=f"File contains known PolinRider / TasksJacker campaign IoC matching signature '{pattern}'.",
                             file_path=file_path,
-                            location=Location(line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line)),
+                            location=Location(
+                                line_start=idx + 1,
+                                line_end=idx + 1,
+                                column_start=0,
+                                column_end=len(line),
+                            ),
                             evidence=line.strip(),
                             remediation="Immediately isolate this file and purge unauthorized dropper scripts.",
                         )
@@ -370,10 +434,12 @@ class LSPSecurityAnalyzer:
 
         tasks = data.get("tasks", [])
         if isinstance(tasks, list):
-            for idx, task in enumerate(tasks):
+            for task in tasks:
                 if not isinstance(task, dict):
                     continue
-                run_on = (task.get("runOptions", {}) if isinstance(task.get("runOptions"), dict) else {}).get("runOn") or task.get("runOn")
+                run_on = (
+                    task.get("runOptions", {}) if isinstance(task.get("runOptions"), dict) else {}
+                ).get("runOn") or task.get("runOn")
                 cmd = str(task.get("command", ""))
                 label = str(task.get("label", ""))
 
@@ -383,11 +449,13 @@ class LSPSecurityAnalyzer:
                             rule_id="PYH-MAL-001",
                             severity=Severity.CRITICAL,
                             confidence=Confidence.HIGH,
-                            category=Category.MALWARE,
+                            category=Category.MALWARE_RISK,
                             title="VS Code FolderOpen Task Hijack Detected",
                             description=f"Task '{label}' automatically executes command '{cmd}' upon opening folder in VS Code.",
                             file_path=file_path,
-                            location=Location(line_start=1, line_end=1, column_start=0, column_end=80),
+                            location=Location(
+                                line_start=1, line_end=1, column_start=0, column_end=80
+                            ),
                             evidence=f"runOn: {run_on}, command: {cmd}",
                             remediation="Remove 'runOn: folderOpen' from .vscode/tasks.json immediately.",
                         )
@@ -397,12 +465,22 @@ class LSPSecurityAnalyzer:
     def _finding_to_diagnostic(self, finding: Finding, content: str) -> dict[str, Any]:
         """Converts an internal Finding to an LSP 3.17 Diagnostic dictionary."""
         lines = content.splitlines()
-        line_start = (finding.location.line_start - 1) if finding.location and finding.location.line_start > 0 else 0
-        line_end = (finding.location.line_end - 1) if finding.location and finding.location.line_end > 0 else line_start
+        line_start = (
+            (finding.location.line_start - 1)
+            if finding.location and finding.location.line_start > 0
+            else 0
+        )
+        line_end = (
+            (finding.location.line_end - 1)
+            if finding.location and finding.location.line_end > 0
+            else line_start
+        )
 
         col_start = finding.location.column_start if finding.location else 0
-        col_end = finding.location.column_end if finding.location and finding.location.column_end > 0 else (
-            len(lines[line_start]) if line_start < len(lines) else 80
+        col_end = (
+            finding.location.column_end
+            if finding.location and finding.location.column_end > 0
+            else (len(lines[line_start]) if line_start < len(lines) else 80)
         )
 
         # Severity mapping
@@ -480,8 +558,14 @@ class LSPSecurityAnalyzer:
                             uri: [
                                 {
                                     "range": {
-                                        "start": {"line": diag_range["start"]["line"], "character": 9999},
-                                        "end": {"line": diag_range["start"]["line"], "character": 9999},
+                                        "start": {
+                                            "line": diag_range["start"]["line"],
+                                            "character": 9999,
+                                        },
+                                        "end": {
+                                            "line": diag_range["start"]["line"],
+                                            "character": 9999,
+                                        },
                                     },
                                     "newText": "  # noqa: python-hunter",
                                 }
