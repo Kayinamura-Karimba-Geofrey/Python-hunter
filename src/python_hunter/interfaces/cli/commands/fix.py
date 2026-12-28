@@ -7,7 +7,7 @@ import sys
 from python_hunter.application.use_cases.fix_dependencies import FixDependenciesUseCase
 
 
-def register_fix_command(subparsers: argparse._SubParsersAction) -> None:
+def register_fix_command(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Register the fix command."""
     parser = subparsers.add_parser(
         "fix", help="Automatically bump and pin vulnerable or unconstrained dependencies"
@@ -84,9 +84,11 @@ def run_fix_command(args: list[str] | argparse.Namespace) -> int:
             branch=parsed_args.branch,
         )
 
+        exit_code = 1 if result.get("errors") else 0
+
         if parsed_args.format == "json":
             sys.stdout.write(json.dumps(result, indent=2) + "\n")
-            return 0
+            return exit_code
 
         # Terminal output
         prefix = "[DRY RUN] " if parsed_args.dry_run else ""
@@ -98,9 +100,15 @@ def run_fix_command(args: list[str] | argparse.Namespace) -> int:
         sys.stdout.write(f"Dependencies Bumped    : {result['fixes_count']}\n")
         sys.stdout.write("==========================================================\n\n")
 
+        for err in result.get("errors", []):
+            sys.stderr.write(f"Could not update {err}\n")
+
         if not result["fixes"]:
-            sys.stdout.write("All dependencies are clean, pinned, and up-to-date. No fixes needed.\n")
-            return 0
+            sys.stdout.write(
+                "No automatic fixes available. Unpinned dependencies are only pinned when a lockfile "
+                "records their resolved version.\n"
+            )
+            return exit_code
 
         for fx in result["fixes"]:
             arrow = f"{fx['old_version']} ➔ {fx['new_version']}"
@@ -112,7 +120,7 @@ def run_fix_command(args: list[str] | argparse.Namespace) -> int:
         elif result.get("pr_branch"):
             sys.stdout.write(f"\n[✓] Created remediation branch: {result['pr_branch']}\n")
 
-        return 0
+        return exit_code
     except Exception as e:
         sys.stderr.write(f"Error executing dependency fixes: {e}\n")
         return 1

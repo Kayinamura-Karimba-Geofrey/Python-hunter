@@ -1,16 +1,23 @@
 # Automated Dependency Fixes (`fix`)
 
-The `fix` command automatically detects and remediates vulnerable, unpinned, or loosely constrained dependencies across Python and JavaScript ecosystems. It updates manifest files in-place or automatically generates GitHub Remediation Pull Requests.
+The `fix` command upgrades dependencies with published security fixes and pins loose constraints to the version your lockfile already resolved. It edits manifests in place, or commits the change to a branch and opens a GitHub pull request.
+
+It never invents a version. Every new version comes from one of two places:
+
+* **A published fix.** For each package the vulnerability scan marks as affected, `fix` uses the lowest fixed version above the installed one that the advisory source (OSV) lists. When several advisories affect one package, it takes the highest of those fixes so a single upgrade clears all of them. An advisory with no published fix is reported, not upgraded.
+* **A resolved version.** A broad constraint (`requests>=2.0`, `^1.2`, `*`, or a bare name) is pinned to the exact version recorded in a lockfile. Without a lockfile there is no safe pin, so the entry is left as it is.
 
 ---
 
-## 1. Supported Ecosystems & Manifests
+## 1. Supported Manifests
 
-| Ecosystem | Manifest File | Upgrade Logic |
+| Ecosystem | Manifest File | What changes |
 | :--- | :--- | :--- |
-| **Python (pip)** | `requirements.txt`, `requirements/*.txt` | Replaces unconstrained or vulnerable specifiers (`requests`, `urllib3>=1.26.0`) with exact, secure pinned versions (`requests==2.32.3`). |
-| **Python (PEP 621 / Poetry)** | `pyproject.toml` | Updates entries within `[project.dependencies]` and `[tool.poetry.dependencies]`. |
-| **Node.js (npm / yarn)** | `package.json` | Resolves vulnerable package ranges in `dependencies` and `devDependencies` to secure semver pins. |
+| **Python (pip)** | `requirements.txt` | The version specifier becomes `==<version>`. Extras (`requests[socks]`), environment markers (`; python_version >= "3.8"`) and trailing comments are kept. |
+| **Python (PEP 621 / Poetry)** | `pyproject.toml` | Dependency strings in `[project]` keep their extras and markers; `[tool.poetry.dependencies]` entries are matched by exact name, so fixing `requests` never touches `grequests`. |
+| **Node.js (npm / yarn)** | `package.json` | Entries in `dependencies`, `devDependencies` and `peerDependencies`. |
+
+`.git`, `node_modules`, `__pycache__`, `.venv` and `venv` directories are skipped.
 
 ---
 
@@ -25,87 +32,56 @@ python-hunter fix [TARGET] [OPTIONS]
 
 | Option | Choices | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `target` | Positional | `.` | Target project directory, manifest file, or remote Git URL. |
-| `--dry-run` | Flag | `False` | Preview proposed dependency upgrades without modifying files on disk. |
-| `--unpinned-only` | Flag | `False` | Only pin unconstrained packages (e.g. packages without `==`). |
-| `--vulns-only` | Flag | `False` | Only upgrade packages matching known CVE/GHSA vulnerability advisories. |
-| `--create-pr` | Flag | `False` | Commit updates to a new branch, push to remote, and open a GitHub Pull Request. |
-| `--branch` | String | `main` | Base branch for the Pull Request when using `--create-pr`. |
-| `--format` | `terminal`, `json` | `terminal` | Output format. |
+| `target` | Positional | `.` | Project directory. A path that does not exist is an error. |
+| `--dry-run` | Flag | `False` | Show the proposed changes without writing files. |
+| `--unpinned-only` | Flag | `False` | Only pin broad constraints to their resolved version. |
+| `--vulns-only` | Flag | `False` | Only apply published fixes for affected packages. |
+| `--create-pr` | Flag | `False` | Commit the changes to a new branch, push it, and open a GitHub pull request. |
+| `--branch` | String | `main` | Base branch for the pull request. |
+| `--format` | `terminal`, `json` | `terminal` | Output format. The JSON result includes an `errors` list. |
+
+### Exit codes
+
+| Code | Meaning |
+| :--- | :--- |
+| `0` | Finished; any applicable fixes were applied (or shown, with `--dry-run`). |
+| `1` | The target does not exist, a manifest could not be read or written, or the commit or push for `--create-pr` failed. |
 
 ---
 
 ## 3. Usage Examples
 
-### Example 1: Dry-Run Preview
-Preview proposed fixes safely before writing any changes:
-
+### Preview
 ```bash
 python-hunter fix . --dry-run
 ```
 
-Terminal Output:
-```text
-==========================================================
- Python Hunter Automated Dependency Remediation
-==========================================================
-Target Path   : /home/kayi/Python-hunter
-Mode          : DRY-RUN (no files modified)
-==========================================================
-Manifest: requirements.txt
-  • urllib3: <1.26.5  -->  ==1.26.19 [CVE-2023-45803 High Severity]
-  • requests: unpinned  -->  ==2.32.3 [Security Best Practice: Pin Exact Version]
-  • cryptography: <42.0.0  -->  ==43.0.1 [Vulnerable Algorithm Deprecation]
-
-Summary: 3 dependency updates proposed across 1 manifest.
-```
-
----
-
-### Example 2: Apply Updates In-Place
-Apply the recommended version pins directly to your local files:
-
+### Apply in place
 ```bash
 python-hunter fix .
 ```
 
-Modified `requirements.txt` diff:
+For a project whose lockfile resolves `jinja2` to `3.1.2`, with an advisory fixed in `3.1.3`:
+
 ```diff
-- urllib3>=1.25.0
-+ urllib3==1.26.19
-- requests
-+ requests==2.32.3
-- cryptography<42.0.0
-+ cryptography==43.0.1
+- jinja2>=3.0
++ jinja2==3.1.3
 ```
 
----
-
-### Example 3: Selective Upgrade (Vulnerabilities Only)
-When you only want to patch active security vulnerabilities without altering unpinned internal packages:
-
+### Only security fixes
 ```bash
 python-hunter fix . --vulns-only
 ```
 
----
-
-### Example 4: Automated GitHub Pull Request Creation
-To automate dependency patching in CI/CD or scheduled maintenance bots:
+### Open a pull request
+Run it inside a clone whose `origin` points at GitHub:
 
 ```bash
-export GITHUB_TOKEN="ghp_yourTokenHere"
-
-python-hunter fix https://github.com/my-org/my-app --create-pr --branch main
+export GITHUB_TOKEN=...   # or GH_TOKEN; needs permission to open pull requests
+python-hunter fix . --create-pr --branch main
 ```
 
-Automated workflow:
-1. Clones `https://github.com/my-org/my-app` into an ephemeral workspace.
-2. Identifies all vulnerable packages in `requirements.txt` and `pyproject.toml`.
-3. Upgrades packages to their lowest safe patched versions.
-4. Creates a Git branch: `fix/security-dependencies-<timestamp>`.
-5. Pushes branch and opens a Pull Request on GitHub:
-```text
- [✓] Pushed remediation branch: fix/security-dependencies-1727725900
- [✓] Created Pull Request: https://github.com/my-org/my-app/pull/42
-```
+1. Creates the branch `fix/dependencies-<timestamp>`.
+2. Commits only the changed manifests, as "Python Hunter Security". The identity is passed to that one commit; your repository's git config is not changed.
+3. Pushes the branch to `origin`.
+4. Opens the pull request through the GitHub API. Without a token, or if the API call fails, it prints a compare URL so you can open the pull request by hand.

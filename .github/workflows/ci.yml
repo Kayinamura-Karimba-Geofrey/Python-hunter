@@ -82,6 +82,32 @@ jobs:
           done
           exit $fail
 
+  install:
+    name: Install without dev extras
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Dev tools pull in packages the runtime also needs, which hides a missing runtime
+      # dependency. Install the bare package into a clean venv and run the CLI.
+      - name: Install package only
+        run: |
+          python -m venv /tmp/bare
+          /tmp/bare/bin/pip install .
+      - name: Import every module and run the CLI
+        working-directory: /tmp
+        run: |
+          /tmp/bare/bin/python - <<'PY'
+          import importlib, pkgutil, python_hunter
+          # The REST API is the [api] extra; everything else must work from a bare install.
+          for mod in pkgutil.walk_packages(python_hunter.__path__, "python_hunter."):
+              if not mod.name.startswith("python_hunter.application.api"):
+                  importlib.import_module(mod.name)
+          PY
+          /tmp/bare/bin/python-hunter --help > /dev/null
+
   typecheck:
     name: Type check
     runs-on: ubuntu-latest

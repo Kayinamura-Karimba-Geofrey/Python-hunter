@@ -1,6 +1,6 @@
 # Python Hunter Documentation Hub
 
-Welcome to the comprehensive technical documentation suite for **Python Hunter** — an enterprise-grade Application Security, Malware Disinfection, Software Supply-Chain, and Code Intelligence Platform.
+Welcome to the comprehensive technical documentation suite for **Python Hunter** — an alpha-stage Application Security, Malware Disinfection, Software Supply-Chain, and Code Intelligence Platform.
 
 ---
 

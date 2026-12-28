@@ -4,7 +4,7 @@
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![Tests: 366 Passing](https://img.shields.io/badge/tests-366%20passing-brightgreen.svg)]()
+[![CI](https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter/actions/workflows/ci.yml)
 [![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![Type Checked: MyPy](https://img.shields.io/badge/mypy-strict-blue)](https://mypy-lang.org/)
 [![SARIF Compliant](https://img.shields.io/badge/SARIF-v2.1.0-blueviolet.svg)](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html)
@@ -16,9 +16,27 @@
 
 ## Overview
 
-**Python Hunter** is an enterprise-grade Application Security & Code Intelligence Platform designed to protect repositories from malware campaigns, malicious package hooks, software supply-chain attacks, hardcoded secrets, software vulnerabilities, and compliance regressions.
+**Python Hunter** is an Application Security & Code Intelligence platform, currently in alpha, designed to protect repositories from malware campaigns, malicious package hooks, software supply-chain attacks, hardcoded secrets, software vulnerabilities, and compliance regressions.
 
-Operating as a unified local CLI engine, a CI/CD security gatekeeper, a Language Server (LSP) for VS Code / JetBrains, and a multi-tenant REST service, Python Hunter consolidates **SAST, Secrets Detection, Software Composition Analysis (SCA), Malware Disinfection, and Enterprise SBOM Generation** into a seamless workflow.
+Operating as a unified local CLI engine, a CI/CD security gatekeeper, a Language Server (LSP) for VS Code / JetBrains, and a REST API with a dashboard, Python Hunter consolidates **SAST, Secrets Detection, Software Composition Analysis (SCA), Malware Disinfection, and Enterprise SBOM Generation** into a seamless workflow.
+
+---
+
+## Project Status
+
+Python Hunter is **alpha** software. The scanners and the CI gate are the most mature parts; several platform features are scaffolding whose interfaces exist but which do not yet talk to real services.
+
+| Area | Status |
+| :--- | :--- |
+| `scan`, `gate`, `ci`, SARIF / CycloneDX / SPDX output | Working, covered by tests and rule-accuracy benchmarks |
+| Secrets, SAST / taint, malware (PolinRider / TasksJacker), OSV vulnerability lookup | Working |
+| `fix` | Applies the published fixed version for affected packages; pins broad constraints only to a version a lockfile resolved |
+| `clean`, LSP / `diagnostics`, `tui`, `report`, `sbom` | Working |
+| REST API and dashboard | Working for a single user; organizations, users, projects, the job queue and the event bus are held in memory and reset on restart |
+| AI explanations (`domain/ai`) | Placeholder: the local and external providers return fixed text; no model is called |
+| Jira, Slack, Teams, webhook and SIEM integrations | Placeholder: providers report success without sending anything |
+| GitHub App (`domain/github`) | Placeholder: installation tokens are mocked and JWT signing falls back to a fake token when PyJWT is missing |
+| Distributed workers, quotas, multi-tenancy | Design only; see [target architecture](docs/architecture/target.md) |
 
 ---
 
@@ -67,8 +85,8 @@ src/python_hunter/
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/python-hunter.git
-cd python-hunter
+git clone https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter.git
+cd Python-hunter
 
 # Create virtual environment
 python3 -m venv .venv
@@ -216,7 +234,7 @@ python-hunter fix . --unpinned-only
 python-hunter fix . --vulns-only
 
 # Commit changes, push remediation branch, and open a GitHub Pull Request
-python-hunter fix https://github.com/org/repo --create-pr --branch main
+python-hunter fix . --create-pr --branch main   # run inside a clone whose origin is on GitHub
 ```
 
 ---
