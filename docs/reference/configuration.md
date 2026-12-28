@@ -49,6 +49,15 @@ python-hunter config
 | `PYH_MAX_ARCHIVE_RATIO`| Integer | `10` | Maximum decompression ratio to prevent Zip-Bomb denial of service attacks. |
 | `PYH_MIN_SEVERITY` | String | `LOW` | Minimum severity threshold to retain in scan results (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`). |
 
+### Vulnerability Lookups
+
+| Variable | Type | Default | Description |
+| :--- | :---: | :---: | :--- |
+| `PYH_OFFLINE` | Boolean | `false` | Use only cached vulnerability records, as if `--offline` were passed to every command. For air-gapped CI. |
+| `PYH_DATA_DIR` | Path | `~/.python-hunter` | Scan history and, under `cache/`, the OSV vulnerability cache. |
+
+Online, OSV records are cached for 24 hours. A lookup that fails (network error, rate limit, server error) is never cached, and marks the scan's `vulnerabilities` check as failed, so the security gate does not pass a project it could not check. Offline, every cached record is used whatever its age; packages that are not in the cache are reported as not checked.
+
 ---
 
 ### REST API Settings (`ApiConfig`)

@@ -12,7 +12,8 @@ export default defineConfig({
   webServer: [
     {
       command: '"$PYH_BROWSER_PYTHON" ../../tests/e2e/dashboard_server.py',
-      env: { PYH_BROWSER_PYTHON: process.env.PYH_BROWSER_PYTHON || 'python3' },
+      // PYH_OFFLINE: browser tests must not depend on the live OSV API.
+      env: { PYH_BROWSER_PYTHON: process.env.PYH_BROWSER_PYTHON || 'python3', PYH_OFFLINE: '1' },
       url: 'http://127.0.0.1:8012/health',
     },
     {

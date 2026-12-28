@@ -38,14 +38,15 @@ python-hunter fix [TARGET] [OPTIONS]
 | `--vulns-only` | Flag | `False` | Only apply published fixes for affected packages. |
 | `--create-pr` | Flag | `False` | Commit the changes to a new branch, push it, and open a GitHub pull request. |
 | `--branch` | String | `main` | Base branch for the pull request. |
-| `--format` | `terminal`, `json` | `terminal` | Output format. The JSON result includes an `errors` list. |
+| `--offline` | Flag | `False` | Use only cached OSV records. Packages missing from the cache are listed as warnings. Same as `PYH_OFFLINE=1`. |
+| `--format` | `terminal`, `json` | `terminal` | Output format. The JSON result includes `errors` and `warnings` lists. |
 
 ### Exit codes
 
 | Code | Meaning |
 | :--- | :--- |
 | `0` | Finished; any applicable fixes were applied (or shown, with `--dry-run`). |
-| `1` | The target does not exist, a manifest could not be read or written, or the commit or push for `--create-pr` failed. |
+| `1` | The target does not exist, the vulnerability lookup failed (lockfile pinning still runs), a manifest could not be read or written, or the commit or push for `--create-pr` failed. |
 
 ---
 

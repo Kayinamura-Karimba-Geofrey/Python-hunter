@@ -48,6 +48,11 @@ def _configure_parser(parser: argparse.ArgumentParser) -> None:
         help="Target base Git branch for Pull Request (default: main)",
     )
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use only cached vulnerability records instead of querying OSV (also PYH_OFFLINE=1)",
+    )
+    parser.add_argument(
         "--format",
         choices=["terminal", "json"],
         default="terminal",
@@ -71,7 +76,7 @@ def run_fix_command(args: list[str] | argparse.Namespace) -> int:
             return int(e.code) if isinstance(e.code, int) else 0
 
     try:
-        use_case = FixDependenciesUseCase()
+        use_case = FixDependenciesUseCase(offline=True if parsed_args.offline else None)
         fix_unpinned = not parsed_args.vulns_only
         fix_vulns = not parsed_args.unpinned_only
 
@@ -100,8 +105,10 @@ def run_fix_command(args: list[str] | argparse.Namespace) -> int:
         sys.stdout.write(f"Dependencies Bumped    : {result['fixes_count']}\n")
         sys.stdout.write("==========================================================\n\n")
 
+        for warning in result.get("warnings", []):
+            sys.stderr.write(f"Warning: {warning}\n")
         for err in result.get("errors", []):
-            sys.stderr.write(f"Could not update {err}\n")
+            sys.stderr.write(f"Error: {err}\n")
 
         if not result["fixes"]:
             sys.stdout.write(

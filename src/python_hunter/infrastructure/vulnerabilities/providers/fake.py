@@ -3,6 +3,7 @@
 from python_hunter.domain.vulnerabilities.models import PackageIdentity, Vulnerability
 from python_hunter.domain.vulnerabilities.providers.base import (
     ProviderStatus,
+    VulnerabilityLookupError,
     VulnerabilityProvider,
 )
 
@@ -33,5 +34,5 @@ class FakeVulnerabilityProvider(VulnerabilityProvider):
 
     def query(self, package: PackageIdentity, version: str | None = None) -> list[Vulnerability]:
         if self._status in (ProviderStatus.UNAVAILABLE, ProviderStatus.ERROR):
-            return []
+            raise VulnerabilityLookupError(f"{self.name} is {self._status.value}")
         return self.records.get(package.normalized_name, [])

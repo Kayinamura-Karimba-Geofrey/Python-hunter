@@ -21,6 +21,7 @@ from python_hunter.domain.dependencies.models import DependencyInventory
 from python_hunter.domain.dependencies.semver_engine import SemVerEngine
 from python_hunter.domain.dependencies.vulnerability_intel import Advisory
 from python_hunter.domain.vulnerabilities.models import VulnerabilityMatch, VulnerabilityStatus
+from python_hunter.domain.vulnerabilities.providers.base import VulnerabilityLookupError
 
 
 def advisories_from_matches(matches: list[VulnerabilityMatch]) -> list[Advisory]:
@@ -83,9 +84,9 @@ def parse_github_remote(url: str) -> tuple[str, str]:
 class FixDependenciesUseCase:
     """Orchestrates automated dependency version updates and GitHub remediation PR generation."""
 
-    def __init__(self) -> None:
+    def __init__(self, offline: bool | None = None) -> None:
         self.dependencies_use_case = AnalyzeDependenciesUseCase()
-        self.vulnerabilities_use_case = AnalyzeVulnerabilitiesUseCase(offline=True)
+        self.vulnerabilities_use_case = AnalyzeVulnerabilitiesUseCase(offline=offline)
 
     def execute(
         self,
@@ -106,8 +107,17 @@ class FixDependenciesUseCase:
         dep_res = self.dependencies_use_case.execute(root_path)
         inventory: DependencyInventory = dep_res["inventory"]  # type: ignore
 
-        vuln_res = self.vulnerabilities_use_case.execute(root_path)
-        advisories = advisories_from_matches(vuln_res.get("matches", []))
+        errors: list[str] = []
+        warnings: list[str] = []
+        advisories: list[Advisory] = []
+        if fix_vulnerabilities:
+            try:
+                vuln_res = self.vulnerabilities_use_case.execute(root_path)
+                advisories = advisories_from_matches(vuln_res.get("matches", []))
+                for name in vuln_res.get("uncached_packages", []):
+                    warnings.append(f"{name}: not in the offline vulnerability cache, not checked")
+            except VulnerabilityLookupError as exc:
+                errors.append(f"vulnerability lookup failed, no security upgrades applied: {exc}")
 
         # 2. Calculate updates
         updates = DependencyFixEngine.calculate_updates(
@@ -119,7 +129,6 @@ class FixDependenciesUseCase:
 
         all_fixes: list[DependencyFixResult] = []
         files_modified: list[str] = []
-        errors: list[str] = []
 
         # 3. Apply updates to manifests in workspace
         for root, dirs, files in os.walk(root_path):
@@ -146,7 +155,7 @@ class FixDependenciesUseCase:
                     all_fixes.extend(applied)
                     files_modified.append(rel_path)
                 except (OSError, UnicodeDecodeError) as exc:
-                    errors.append(f"{rel_path}: {exc}")
+                    errors.append(f"could not update {rel_path}: {exc}")
 
         # 4. Optional Pull Request generation
         pr_url: str | None = None
@@ -165,6 +174,7 @@ class FixDependenciesUseCase:
             "pr_url": pr_url,
             "pr_branch": pr_branch,
             "errors": errors,
+            "warnings": warnings,
         }
 
     @staticmethod

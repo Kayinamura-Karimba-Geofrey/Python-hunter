@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import tomllib
 import uuid
 from typing import Any
 
@@ -18,13 +19,21 @@ from python_hunter.domain.analysis.context import AnalysisContext
 from python_hunter.domain.ast.models import ASTAnalysisSummary
 from python_hunter.domain.common.enums import Category, Confidence, Severity
 from python_hunter.domain.common.value_objects import Location
-from python_hunter.domain.dependencies.fixer import DependencyFixEngine
+from python_hunter.domain.dependencies.models import Dependency
 from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.malware.analyzers.polinrider_detector import PolinRiderDetector
 from python_hunter.domain.projects.project import Project
 from python_hunter.domain.rules.engine import SecurityRuleEngine
 from python_hunter.domain.secrets.engine import SecretDetectionEngine
+from python_hunter.domain.vulnerabilities.models import PackageIdentity, VulnerabilityStatus
+from python_hunter.domain.vulnerabilities.providers.base import (
+    VulnerabilityLookupError,
+    VulnerabilityProvider,
+)
+from python_hunter.domain.vulnerabilities.version_matcher import VersionMatcher
 from python_hunter.infrastructure.ast.parser import StandardASTParser
+from python_hunter.infrastructure.vulnerabilities.providers.cache import CachedVulnerabilityProvider
+from python_hunter.infrastructure.vulnerabilities.providers.osv import OSVProvider
 from python_hunter.interfaces.lsp.protocol import (
     CodeActionKind,
     DiagnosticSeverity,
@@ -38,46 +47,24 @@ logger = logging.getLogger(__name__)
 class LSPSecurityAnalyzer:
     """Performs real-time in-editor security linting and translates findings to LSP diagnostics."""
 
-    # Static editor hints only. These go stale and should come from the advisory database.
-    PYTHON_RECOMMENDATIONS: dict[str, str] = {
-        "requests": "2.31.0",
-        "urllib3": "2.0.7",
-        "flask": "3.0.0",
-        "django": "4.2.11",
-        "fastapi": "0.109.2",
-        "pydantic": "2.6.1",
-        "jinja2": "3.1.3",
-        "werkzeug": "3.0.1",
-        "cryptography": "42.0.4",
-        "pyyaml": "6.0.1",
-        "pillow": "10.2.0",
-        "aiohttp": "3.9.3",
-        "numpy": "1.26.4",
-        "pytest": "8.0.2",
-        "pytest-cov": "4.1.0",
-        "hypothesis": "6.99.0",
-        "colorama": "0.4.6",
-        "click": "8.1.7",
-    }
-    NPM_RECOMMENDATIONS: dict[str, str] = {
-        "lodash": "4.17.21",
-        "express": "4.19.2",
-        "axios": "1.6.8",
-        "jsonwebtoken": "9.0.0",
-        "semver": "7.5.4",
-        "minimist": "1.2.8",
-        "tar": "6.2.1",
-        "ws": "8.17.1",
-        "undici": "5.28.4",
-        "next": "14.1.1",
+    # Packages documented as malware; flagged whatever version is declared.
+    KNOWN_MALICIOUS_NPM: dict[str, str] = {
+        "flatmap-stream": "Attributed to event-stream cryptocurrency theft backdoor.",
+        "fallguys": "Typosquatted malware package.",
+        "discord-selfbot-v14": "Token stealer malware package.",
+        "node-ipc-peacenik": "Protestware wiper.",
     }
 
-    def __init__(self) -> None:
+    def __init__(self, vulnerability_provider: VulnerabilityProvider | None = None) -> None:
+        # Editor diagnostics run on every change, so advisories come from the local cache that
+        # scans fill; the editor never waits on the network.
+        self.vulnerability_provider = vulnerability_provider or CachedVulnerabilityProvider(
+            OSVProvider(), offline=True
+        )
         self.parser = StandardASTParser()
         self.rule_engine = SecurityRuleEngine(registry=get_default_registry())
         self.secret_engine = SecretDetectionEngine()
         self.polinrider_detector = PolinRiderDetector()
-        self.fixer = DependencyFixEngine()
 
     def analyze_document(self, uri: str, content: str | None = None) -> list[dict[str, Any]]:
         """Analyzes document identified by URI and returns standard LSP Diagnostic objects."""
@@ -154,96 +141,44 @@ class LSPSecurityAnalyzer:
         return findings
 
     def _analyze_requirements_content(self, file_path: str, content: str) -> list[Finding]:
-        """Analyzes requirements.txt for unpinned and vulnerable packages."""
+        """Flags unpinned requirements and exact pins with known advisories."""
         findings: list[Finding] = []
-        lines = content.splitlines()
 
-        for idx, line in enumerate(lines):
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#") or stripped.startswith("-"):
+        for idx, line in enumerate(content.splitlines()):
+            stripped = line.split(" #", 1)[0].strip()
+            if not stripped or stripped.startswith(("#", "-")):
                 continue
 
-            match = re.match(r"^([a-zA-Z0-9_\-\.]+)\s*([<>=!~].*)?$", stripped)
+            match = re.match(
+                r"^([A-Za-z0-9_.\-]+)(\[[^\]]*\])?\s*([<>=!~].*?)?\s*(;.*)?$", stripped
+            )
             if not match:
                 continue
+            pkg_name = match.group(1)
+            spec = (match.group(3) or "").strip()
+            loc = _line_location(idx, line)
 
-            pkg_name = match.group(1).lower()
-            spec = match.group(2) or ""
-
-            # Check unpinned
-            if not spec or (not spec.startswith("==") and not spec.startswith("===")):
-                rec_ver = self.PYTHON_RECOMMENDATIONS.get(pkg_name, "pinned-version")
-                findings.append(
-                    Finding(
-                        rule_id="PYH-DEP-001",
-                        severity=Severity.MEDIUM,
-                        confidence=Confidence.HIGH,
-                        category=Category.SUPPLY_CHAIN,
-                        title=f"Unpinned Python Dependency: {pkg_name}",
-                        description=f"Package '{pkg_name}' is declared without a strict version pin ('=='). Unpinned dependencies invite supply-chain tampering and breaking changes.",
-                        file_path=file_path,
-                        location=Location(
-                            line_start=idx + 1,
-                            line_end=idx + 1,
-                            column_start=0,
-                            column_end=len(line),
-                        ),
-                        evidence=line,
-                        remediation=f"Pin to a verified secure version: {pkg_name}=={rec_ver}",
-                    )
+            exact = re.fullmatch(r"===?\s*([^,\s]+)", spec)
+            if exact:
+                findings.extend(
+                    self._advisory_findings("PyPI", pkg_name, exact.group(1), file_path, loc, line)
                 )
-
-            # Check known vulnerable Python package
-            if pkg_name in self.PYTHON_RECOMMENDATIONS:
-                safe_ver = self.PYTHON_RECOMMENDATIONS[pkg_name]
-                is_vuln = False
-                if "==" in spec:
-                    curr_ver = spec.replace("==", "").strip()
-                    if curr_ver < safe_ver:
-                        is_vuln = True
-                elif spec.startswith("<"):
-                    curr_ver = spec.lstrip("<=").strip()
-                    is_vuln = True
-
-                if is_vuln:
-                    findings.append(
-                        Finding(
-                            rule_id="PYH-DEP-002",
-                            severity=Severity.HIGH,
-                            confidence=Confidence.HIGH,
-                            category=Category.SUPPLY_CHAIN,
-                            title=f"Vulnerable Dependency Version: {pkg_name}{spec}",
-                            description=f"Declared version {spec} contains known security vulnerabilities. Safe patched release is {safe_ver}+.",
-                            file_path=file_path,
-                            location=Location(
-                                line_start=idx + 1,
-                                line_end=idx + 1,
-                                column_start=0,
-                                column_end=len(line),
-                            ),
-                            evidence=line,
-                            remediation=f"Bump '{pkg_name}' to '=={safe_ver}'",
-                        )
-                    )
+            else:
+                findings.append(
+                    _unpinned_finding(pkg_name, spec, file_path, loc, line, Severity.MEDIUM)
+                )
 
         return findings
 
     def _analyze_package_json_content(self, file_path: str, content: str) -> list[Finding]:
-        """Analyzes package.json for unpinned, compromised, and vulnerable NPM packages."""
+        """Flags malicious, unpinned and advisory-affected npm dependencies."""
         findings: list[Finding] = []
         lines = content.splitlines()
-
-        # Known malicious / compromised NPM packages
-        known_malicious_npm = {
-            "flatmap-stream": "Attributed to event-stream cryptocurrency theft backdoor.",
-            "fallguys": "Typosquatted malware package.",
-            "discord-selfbot-v14": "Token stealer malware package.",
-            "node-ipc-peacenik": "Protestware wiper.",
-        }
-
         try:
             data = json.loads(content)
-        except Exception:
+        except ValueError:
+            return findings
+        if not isinstance(data, dict):
             return findings
 
         for section in ("dependencies", "devDependencies"):
@@ -251,23 +186,12 @@ class LSPSecurityAnalyzer:
             if not isinstance(deps, dict):
                 continue
             for pkg, ver in deps.items():
-                pkg_lower = pkg.lower()
-                # Find line number of package in JSON
-                line_idx = 0
-                for idx, line in enumerate(lines):
-                    if f'"{pkg}"' in line:
-                        line_idx = idx
-                        break
+                ver = str(ver).strip()
+                line_idx = next((i for i, text in enumerate(lines) if f'"{pkg}"' in text), 0)
+                line = lines[line_idx] if line_idx < len(lines) else f'"{pkg}": "{ver}"'
+                loc = _line_location(line_idx, line)
 
-                loc = Location(
-                    line_start=line_idx + 1,
-                    line_end=line_idx + 1,
-                    column_start=0,
-                    column_end=len(lines[line_idx]) if line_idx < len(lines) else 80,
-                )
-
-                # Check malicious
-                if pkg_lower in known_malicious_npm:
+                if pkg.lower() in self.KNOWN_MALICIOUS_NPM:
                     findings.append(
                         Finding(
                             rule_id="PYH-DEP-004",
@@ -275,100 +199,95 @@ class LSPSecurityAnalyzer:
                             confidence=Confidence.HIGH,
                             category=Category.SUPPLY_CHAIN,
                             title=f"Compromised / Malicious NPM Package: {pkg}",
-                            description=f"Package '{pkg}' is documented malware: {known_malicious_npm[pkg_lower]}",
+                            description=f"Package '{pkg}' is documented malware: {self.KNOWN_MALICIOUS_NPM[pkg.lower()]}",
                             file_path=file_path,
                             location=loc,
-                            evidence=lines[line_idx]
-                            if line_idx < len(lines)
-                            else f'"{pkg}": "{ver}"',
+                            evidence=line,
                             remediation=f"Immediately uninstall '{pkg}' and audit repository for persistent backdoors.",
                         )
                     )
 
-                # Check unpinned / wildcards
-                if (
-                    str(ver).strip() in ("*", "latest")
-                    or str(ver).startswith("^")
-                    or str(ver).startswith("~")
-                ):
-                    rec_ver = self.NPM_RECOMMENDATIONS.get(pkg_lower, "pinned-version")
-                    findings.append(
-                        Finding(
-                            rule_id="PYH-DEP-001",
-                            severity=Severity.LOW,
-                            confidence=Confidence.HIGH,
-                            category=Category.SUPPLY_CHAIN,
-                            title=f"Unpinned NPM Dependency: {pkg}@{ver}",
-                            description=f"Dependency '{pkg}' uses wildcard or non-strict version range '{ver}'. Pin with exact version.",
-                            file_path=file_path,
-                            location=loc,
-                            evidence=lines[line_idx]
-                            if line_idx < len(lines)
-                            else f'"{pkg}": "{ver}"',
-                            remediation=f'Pin to exact version: "{pkg}": "{rec_ver}"',
-                        )
+                if re.fullmatch(r"=?v?\d+(\.\d+){0,2}([-+][0-9A-Za-z.\-]+)?", ver):
+                    exact_ver = ver.lstrip("=v")
+                    findings.extend(
+                        self._advisory_findings("npm", pkg, exact_ver, file_path, loc, line)
                     )
-
-                # Check known vulnerable NPM package
-                if pkg_lower in self.NPM_RECOMMENDATIONS:
-                    safe_ver = self.NPM_RECOMMENDATIONS[pkg_lower]
-                    clean_ver = str(ver).lstrip("^~= ")
-                    if clean_ver and clean_ver < safe_ver:
-                        findings.append(
-                            Finding(
-                                rule_id="PYH-DEP-002",
-                                severity=Severity.HIGH,
-                                confidence=Confidence.HIGH,
-                                category=Category.SUPPLY_CHAIN,
-                                title=f"Vulnerable NPM Dependency: {pkg}@{ver}",
-                                description=f"NPM package '{pkg}@{ver}' is vulnerable. Safe patched version is {safe_ver}.",
-                                file_path=file_path,
-                                location=loc,
-                                evidence=lines[line_idx]
-                                if line_idx < len(lines)
-                                else f'"{pkg}": "{ver}"',
-                                remediation=f"Bump to '{safe_ver}'",
-                            )
-                        )
+                elif ver in ("*", "latest", "") or ver.startswith(("^", "~", ">")):
+                    findings.append(_unpinned_finding(pkg, ver, file_path, loc, line, Severity.LOW))
 
         return findings
 
     def _analyze_pyproject_content(self, file_path: str, content: str) -> list[Finding]:
-        """Analyzes pyproject.toml for unpinned or vulnerable dependencies."""
+        """Flags unpinned or advisory-affected dependencies declared in pyproject.toml."""
+        try:
+            data = tomllib.loads(content)
+        except tomllib.TOMLDecodeError:
+            return []
+
+        declared: list[str] = []
+        project = data.get("project", {})
+        declared.extend(d for d in project.get("dependencies", []) if isinstance(d, str))
+        for group in project.get("optional-dependencies", {}).values():
+            declared.extend(d for d in group if isinstance(d, str))
+
         findings: list[Finding] = []
         lines = content.splitlines()
-
-        for idx, line in enumerate(lines):
-            stripped = line.strip()
-            # Look for lines like "requests>=2.20" or "requests = "^2.20""
-            match = re.search(r'["\']([a-zA-Z0-9_\-\.]+)([<>=!~^].*)?["\']', stripped)
+        for requirement in declared:
+            match = re.match(r"^\s*([A-Za-z0-9_.\-]+)(\[[^\]]*\])?\s*([^;]*)", requirement)
             if not match:
                 continue
+            pkg_name, spec = match.group(1), match.group(3).strip()
+            line_idx = next((i for i, text in enumerate(lines) if requirement in text), 0)
+            line = lines[line_idx] if line_idx < len(lines) else requirement
+            loc = _line_location(line_idx, line)
 
-            pkg_name = match.group(1).lower()
-            spec = match.group(2) or ""
-
-            if pkg_name in self.PYTHON_RECOMMENDATIONS:
-                safe_ver = self.PYTHON_RECOMMENDATIONS[pkg_name]
-                loc = Location(
-                    line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line)
+            exact = re.fullmatch(r"===?\s*([^,\s]+)", spec)
+            if exact:
+                findings.extend(
+                    self._advisory_findings("PyPI", pkg_name, exact.group(1), file_path, loc, line)
                 )
-                if not spec or "^" in spec or "~=" in spec or ">=" in spec or "<" in spec:
-                    findings.append(
-                        Finding(
-                            rule_id="PYH-DEP-001",
-                            severity=Severity.MEDIUM,
-                            confidence=Confidence.HIGH,
-                            category=Category.SUPPLY_CHAIN,
-                            title=f"Unpinned / Vulnerable Dependency in pyproject.toml: {pkg_name}",
-                            description=f"Package '{pkg_name}' has non-strict or outdated constraint '{spec}'. Recommended patched release is >={safe_ver}.",
-                            file_path=file_path,
-                            location=loc,
-                            evidence=line,
-                            remediation=f"Specify '{pkg_name}=={safe_ver}'",
-                        )
-                    )
+            else:
+                findings.append(
+                    _unpinned_finding(pkg_name, spec, file_path, loc, line, Severity.MEDIUM)
+                )
+        return findings
 
+    def _advisory_findings(
+        self, ecosystem: str, name: str, version: str, file_path: str, loc: Location, line: str
+    ) -> list[Finding]:
+        """Findings for cached advisories that affect this exact version."""
+        try:
+            vulns = self.vulnerability_provider.query(
+                PackageIdentity(ecosystem=ecosystem, name=name), version
+            )
+        except VulnerabilityLookupError:
+            logger.debug("Advisory lookup failed for %s %s", name, version, exc_info=True)
+            return []
+
+        dependency = Dependency(name=name, version=version)
+        findings: list[Finding] = []
+        for vuln in vulns:
+            match = VersionMatcher.evaluate(vuln, dependency)
+            if match.status != VulnerabilityStatus.AFFECTED:
+                continue
+            fix = match.recommended_fix
+            finding = Finding(
+                rule_id="PYH-DEP-002",
+                severity=vuln.severity if vuln.severity != Severity.INFO else Severity.MEDIUM,
+                confidence=Confidence.HIGH,
+                category=Category.SUPPLY_CHAIN,
+                title=f"Vulnerable Dependency: {name} {version} ({vuln.id})",
+                description=vuln.summary or f"{name} {version} is affected by {vuln.id}.",
+                file_path=file_path,
+                location=loc,
+                evidence=line,
+                remediation=f"Upgrade '{name}' to {fix}"
+                if fix
+                else "No fixed version has been published.",
+            )
+            if fix:
+                finding.metadata["replacement"] = line.replace(version, fix, 1)
+            findings.append(finding)
         return findings
 
     def _analyze_generic_content(self, file_path: str, content: str) -> list[Finding]:
@@ -511,6 +430,7 @@ class LSPSecurityAnalyzer:
                 "severity": finding.severity.value,
                 "remediation": finding.remediation,
                 "file_path": finding.file_path,
+                "replacement": finding.metadata.get("replacement"),
             },
         }
 
@@ -530,18 +450,31 @@ class LSPSecurityAnalyzer:
             remediation = data.get("remediation", "")
             diag_range = diag.get("range", range_dict)
 
-            # QuickFix for dependency pinning/upgrade
-            if str(code).startswith("PYH-DEP") and remediation:
+            # QuickFix: rewrite the dependency line to the published fixed version.
+            replacement = data.get("replacement")
+            if str(code).startswith("PYH-DEP") and replacement:
+                line_no = diag_range["start"]["line"]
                 actions.append(
                     {
                         "title": f"Security Fix: {remediation}",
                         "kind": CodeActionKind.QUICK_FIX,
                         "diagnostics": [diag],
                         "isPreferred": True,
-                        "command": {
-                            "title": "Apply Security Fix",
-                            "command": "python-hunter.applyFix",
-                            "arguments": [uri, diag],
+                        "edit": {
+                            "changes": {
+                                uri: [
+                                    {
+                                        "range": {
+                                            "start": {"line": line_no, "character": 0},
+                                            "end": {
+                                                "line": line_no,
+                                                "character": diag_range["end"]["character"],
+                                            },
+                                        },
+                                        "newText": replacement,
+                                    }
+                                ]
+                            }
                         },
                     }
                 )
@@ -576,3 +509,27 @@ class LSPSecurityAnalyzer:
             )
 
         return actions
+
+
+def _line_location(idx: int, line: str) -> Location:
+    return Location(line_start=idx + 1, line_end=idx + 1, column_start=0, column_end=len(line))
+
+
+def _unpinned_finding(
+    name: str, spec: str, file_path: str, loc: Location, line: str, severity: Severity
+) -> Finding:
+    return Finding(
+        rule_id="PYH-DEP-001",
+        severity=severity,
+        confidence=Confidence.HIGH,
+        category=Category.SUPPLY_CHAIN,
+        title=f"Unpinned Dependency: {name}{(' ' + spec) if spec else ''}",
+        description=(
+            f"'{name}' is not pinned to an exact version, so installs can pick up any release "
+            "in the range, including a compromised one."
+        ),
+        file_path=file_path,
+        location=loc,
+        evidence=line,
+        remediation="Pin an exact version, or install from a lockfile with hashes.",
+    )

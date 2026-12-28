@@ -4,7 +4,9 @@ import os
 from typing import Any
 
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
-from python_hunter.application.use_cases.analyze_vulnerabilities import AnalyzeVulnerabilitiesUseCase
+from python_hunter.application.use_cases.analyze_vulnerabilities import (
+    AnalyzeVulnerabilitiesUseCase,
+)
 from python_hunter.domain.dependencies.models import DependencyInventory
 from python_hunter.domain.dependencies.sbom.generator import SBOMGenerator
 from python_hunter.domain.findings.finding import Finding
@@ -15,7 +17,7 @@ class GenerateSBOMUseCase:
 
     def __init__(self) -> None:
         self.dependencies_use_case = AnalyzeDependenciesUseCase()
-        self.vulnerabilities_use_case = AnalyzeVulnerabilitiesUseCase(offline=True)
+        self.vulnerabilities_use_case = AnalyzeVulnerabilitiesUseCase()
         self.sbom_generator = SBOMGenerator()
 
     def execute(
@@ -29,7 +31,9 @@ class GenerateSBOMUseCase:
         root_path = target_path if os.path.exists(target_path) else "."
         dep_result = self.dependencies_use_case.execute(root_path)
 
-        project_name = str(dep_result.get("project_name", os.path.basename(os.path.abspath(root_path))))
+        project_name = str(
+            dep_result.get("project_name", os.path.basename(os.path.abspath(root_path)))
+        )
         inventory: DependencyInventory = dep_result["inventory"]  # type: ignore
 
         vulnerabilities: list[Finding] | None = None
@@ -60,7 +64,8 @@ class GenerateSBOMUseCase:
             "project_name": project_name,
             "project_path": root_path,
             "format": format_type.lower(),
-            "spec_version": spec_version or ("1.5" if format_type.lower() == "cyclonedx" else "2.3"),
+            "spec_version": spec_version
+            or ("1.5" if format_type.lower() == "cyclonedx" else "2.3"),
             "components_count": len(inventory.dependencies),
             "manifests": inventory.manifests,
             "sbom": sbom_data,

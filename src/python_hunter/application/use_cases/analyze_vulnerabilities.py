@@ -1,7 +1,8 @@
 """Application Use Case for Vulnerability Intelligence Analysis."""
 
 import logging
-from typing import Any
+import os
+from typing import Any, Protocol, cast
 
 from python_hunter.application.use_cases.analyze_dependencies import AnalyzeDependenciesUseCase
 from python_hunter.domain.dependencies.models import DependencyGraph, DependencyInventory
@@ -28,21 +29,31 @@ from python_hunter.rules.vulnerabilities import (
 logger = logging.getLogger(__name__)
 
 
+class _MatchRule(Protocol):
+    def evaluate_match(self, match: VulnerabilityMatch) -> Finding | None: ...
+
+
+def offline_by_default() -> bool:
+    """PYH_OFFLINE=1 keeps vulnerability lookups to the local cache (air-gapped CI, tests)."""
+    return os.environ.get("PYH_OFFLINE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 class AnalyzeVulnerabilitiesUseCase:
     """Orchestrates vulnerability intelligence querying, version matching, and finding generation."""
 
     def __init__(
         self,
         provider: VulnerabilityProvider | None = None,
-        offline: bool = False,
+        offline: bool | None = None,
     ) -> None:
         if provider is not None:
             self.provider = provider
         else:
-            base_osv = OSVProvider()
-            self.provider = CachedVulnerabilityProvider(base_osv, offline=offline)
+            if offline is None:
+                offline = offline_by_default()
+            self.provider = CachedVulnerabilityProvider(OSVProvider(), offline=offline)
 
-        self.rules = [
+        self.rules: list[_MatchRule] = [
             PYHVuln001Confirmed(),
             PYHVuln002Potential(),
             PYHVuln003Unknown(),
@@ -55,7 +66,7 @@ class AnalyzeVulnerabilitiesUseCase:
         dep_use_case = AnalyzeDependenciesUseCase()
         dep_result = dep_use_case.execute(target_path)
 
-        inventory: DependencyInventory = dep_result["inventory"]
+        inventory = cast(DependencyInventory, dep_result["inventory"])
         graph: DependencyGraph = inventory.graph
 
         # 2. Build package queries
@@ -116,15 +127,27 @@ class AnalyzeVulnerabilitiesUseCase:
         # 5. Summarize status counts
         status_counts = {
             "AFFECTED": sum(1 for m in matches if m.status == VulnerabilityStatus.AFFECTED),
-            "POTENTIALLY_AFFECTED": sum(1 for m in matches if m.status == VulnerabilityStatus.POTENTIALLY_AFFECTED),
+            "POTENTIALLY_AFFECTED": sum(
+                1 for m in matches if m.status == VulnerabilityStatus.POTENTIALLY_AFFECTED
+            ),
             "UNKNOWN": sum(1 for m in matches if m.status == VulnerabilityStatus.UNKNOWN),
             "NOT_AFFECTED": sum(1 for m in matches if m.status == VulnerabilityStatus.NOT_AFFECTED),
             "WITHDRAWN": sum(1 for m in matches if m.status == VulnerabilityStatus.WITHDRAWN),
         }
 
+        # Offline, packages missing from the cache were not checked at all; say so.
+        uncached = sorted(set(getattr(self.provider, "uncached", [])))
+        if uncached:
+            logger.warning(
+                "Offline: no cached vulnerability records for %d package(s), not checked: %s",
+                len(uncached),
+                ", ".join(uncached),
+            )
+
         return {
             "inventory": inventory,
             "graph": graph,
+            "uncached_packages": uncached,
             "provider_name": self.provider.name,
             "provider_status": self.provider.status.value,
             "status_counts": status_counts,
