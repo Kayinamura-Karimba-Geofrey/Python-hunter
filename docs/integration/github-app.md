@@ -51,8 +51,10 @@ Under **Subscribe to events**, select:
 
 Validate that Python Hunter can authenticate with the GitHub API using the private key and generate an ephemeral JSON Web Token (JWT):
 
+> **Experimental:** this command does not contact GitHub yet, so it does not verify your credentials.
+
 ```bash
-python-hunter github connect
+PYH_EXPERIMENTAL=1 python-hunter github connect
 ```
 
 Expected output:

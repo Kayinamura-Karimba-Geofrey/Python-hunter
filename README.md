@@ -36,6 +36,7 @@ Python Hunter is **alpha** software. The scanners and the CI gate are the most m
 | AI explanations (`domain/ai`) | Placeholder: the local and external providers return fixed text; no model is called |
 | Jira, Slack, Teams, webhook and SIEM integrations | Placeholder: providers report success without sending anything |
 | GitHub App (`domain/github`) | Placeholder: installation tokens are mocked and JWT signing falls back to a fake token when PyJWT is missing |
+| `github`, `integrations`, `org`, `monitor`, `alerts`, `incidents`, `jobs`, `health`, `intelligence`, `posture`, `remediation`, `trends` | Simulated, so disabled unless `PYH_EXPERIMENTAL=1` is set |
 | Distributed workers, quotas, multi-tenancy | Design only; see [target architecture](docs/architecture/target.md) |
 
 ---
