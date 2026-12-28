@@ -4,6 +4,7 @@ import os
 import tempfile
 
 import pytest
+
 from python_hunter.domain.analysis.context import AnalysisContext
 from python_hunter.domain.projects.project import Project
 from python_hunter.domain.projects.scan import Scan

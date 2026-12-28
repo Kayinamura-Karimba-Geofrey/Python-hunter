@@ -336,10 +336,10 @@ class GenerateReportUseCase:
             )
             ctrl_rows.append(
                 f"""<tr>
-                  <td><code>{_html.escape(str(c.get('control_id')))}</code></td>
-                  <td>{_html.escape(str(c.get('title')))}</td>
+                  <td><code>{_html.escape(str(c.get("control_id")))}</code></td>
+                  <td>{_html.escape(str(c.get("title")))}</td>
                   <td><span style="background:{st_color};color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:bold;">{state_str}</span></td>
-                  <td style="text-align:center;">{c.get('findings_count', 0)}</td>
+                  <td style="text-align:center;">{c.get("findings_count", 0)}</td>
                 </tr>"""
             )
 
@@ -357,7 +357,7 @@ class GenerateReportUseCase:
                   <td><span style="background:{s_color};color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:bold;">{sev}</span></td>
                   <td><code>{_html.escape(f.rule_id)}</code></td>
                   <td><strong>{_html.escape(f.title)}</strong><br><span style="color:#94a3b8;font-size:11px;">{_html.escape(f.file_path)}:{line_no}</span></td>
-                  <td style="font-family:monospace;font-size:12px;color:#cbd5e1;">{_html.escape(f.evidence or '-')}</td>
+                  <td style="font-family:monospace;font-size:12px;color:#cbd5e1;">{_html.escape(f.evidence or "-")}</td>
                 </tr>"""
             )
 
@@ -374,7 +374,7 @@ class GenerateReportUseCase:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{_html.escape(d['title'])}</title>
+  <title>{_html.escape(d["title"])}</title>
   <style>
     :root {{
       --bg: #0b1120;
@@ -461,11 +461,11 @@ class GenerateReportUseCase:
   <div class="container">
     <div class="header">
       <div>
-        <h1>{_html.escape(d['title'])}</h1>
+        <h1>{_html.escape(d["title"])}</h1>
         <div class="meta">
-          Organization: <span class="badge-org">{_html.escape(d['organization'])}</span> &nbsp;|&nbsp;
-          Target: <code>{_html.escape(d['target'])}</code> &nbsp;|&nbsp;
-          Timestamp: {d['timestamp']}
+          Organization: <span class="badge-org">{_html.escape(d["organization"])}</span> &nbsp;|&nbsp;
+          Target: <code>{_html.escape(d["target"])}</code> &nbsp;|&nbsp;
+          Timestamp: {d["timestamp"]}
         </div>
       </div>
       <div>
@@ -479,23 +479,23 @@ class GenerateReportUseCase:
     <div class="grid-kpi">
       <div class="kpi-card">
         <div class="kpi-label">Project Risk Score</div>
-        <div class="kpi-value" style="color:{risk_color};">{d['risk_score']:.1f}<span style="font-size:14px;color:#94a3b8;">/100</span></div>
-        <div class="kpi-sub">{"High Risk" if d['risk_score']>=70 else ("Medium Risk" if d['risk_score']>=40 else "Low Risk")}</div>
+        <div class="kpi-value" style="color:{risk_color};">{d["risk_score"]:.1f}<span style="font-size:14px;color:#94a3b8;">/100</span></div>
+        <div class="kpi-sub">{"High Risk" if d["risk_score"] >= 70 else ("Medium Risk" if d["risk_score"] >= 40 else "Low Risk")}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Compliance Grade</div>
-        <div class="kpi-value" style="color:{grade_color};">Grade {d['compliance_grade']}</div>
-        <div class="kpi-sub">{d['compliance_score']:.1f}% ({d['framework_id']})</div>
+        <div class="kpi-value" style="color:{grade_color};">Grade {d["compliance_grade"]}</div>
+        <div class="kpi-sub">{d["compliance_score"]:.1f}% ({d["framework_id"]})</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Critical / High Issues</div>
-        <div class="kpi-value" style="color:#ef4444;">{d['stats'].critical_count + d['stats'].high_count}</div>
-        <div class="kpi-sub">{d['stats'].critical_count} Critical, {d['stats'].high_count} High</div>
+        <div class="kpi-value" style="color:#ef4444;">{d["stats"].critical_count + d["stats"].high_count}</div>
+        <div class="kpi-sub">{d["stats"].critical_count} Critical, {d["stats"].high_count} High</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Total Findings</div>
-        <div class="kpi-value" style="color:var(--accent);">{d['findings_count']}</div>
-        <div class="kpi-sub">{d['stats'].medium_count} Med, {d['stats'].low_count} Low</div>
+        <div class="kpi-value" style="color:var(--accent);">{d["findings_count"]}</div>
+        <div class="kpi-sub">{d["stats"].medium_count} Med, {d["stats"].low_count} Low</div>
       </div>
     </div>
 
@@ -503,8 +503,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>Malware & Integrity</span>
-          <span style="color:{'#ef4444' if d['malware_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['malware_count']} Threat(s)
+          <span style="color:{"#ef4444" if d["malware_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["malware_count"]} Threat(s)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">PolinRider, tasks jacking, wipers, and trojan fonts.</div>
@@ -512,8 +512,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>Secrets & Credentials</span>
-          <span style="color:{'#ef4444' if d['secret_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['secret_count']} Leak(s)
+          <span style="color:{"#ef4444" if d["secret_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["secret_count"]} Leak(s)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">API tokens, private keys, database passwords.</div>
@@ -521,8 +521,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>Supply-Chain & SCA</span>
-          <span style="color:{'#f59e0b' if d['supply_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['supply_count']} Issue(s)
+          <span style="color:{"#f59e0b" if d["supply_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["supply_count"]} Issue(s)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">Typosquatting, unpinned packages, hook injections.</div>
@@ -530,8 +530,8 @@ class GenerateReportUseCase:
       <div class="domain-card">
         <div class="domain-title">
           <span>SAST & Code Vulnerabilities</span>
-          <span style="color:{'#f59e0b' if d['ast_count']>0 else '#10b981'}; font-weight:bold;">
-            {d['ast_count']} Vulnerability(ies)
+          <span style="color:{"#f59e0b" if d["ast_count"] > 0 else "#10b981"}; font-weight:bold;">
+            {d["ast_count"]} Vulnerability(ies)
           </span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);">Injection sinks, command execution, insecure deserialization.</div>
@@ -550,13 +550,13 @@ class GenerateReportUseCase:
           </tr>
         </thead>
         <tbody>
-          {''.join(rem_rows) if rem_rows else '<tr><td colspan="5">No pending remediation priorities.</td></tr>'}
+          {"".join(rem_rows) if rem_rows else '<tr><td colspan="5">No pending remediation priorities.</td></tr>'}
         </tbody>
       </table>
     </div>
 
     <div class="section-card">
-      <h2>Compliance Benchmark Audit ({d['framework_id']})</h2>
+      <h2>Compliance Benchmark Audit ({d["framework_id"]})</h2>
       <table>
         <thead>
           <tr>
@@ -567,13 +567,13 @@ class GenerateReportUseCase:
           </tr>
         </thead>
         <tbody>
-          {''.join(ctrl_rows) if ctrl_rows else '<tr><td colspan="4">No controls assessed.</td></tr>'}
+          {"".join(ctrl_rows) if ctrl_rows else '<tr><td colspan="4">No controls assessed.</td></tr>'}
         </tbody>
       </table>
     </div>
 
     <div class="section-card">
-      <h2>Complete Findings Inventory ({min(50, d['findings_count'])})</h2>
+      <h2>Complete Findings Inventory ({min(50, d["findings_count"])})</h2>
       <table>
         <thead>
           <tr>
@@ -584,7 +584,7 @@ class GenerateReportUseCase:
           </tr>
         </thead>
         <tbody>
-          {''.join(findings_rows) if findings_rows else '<tr><td colspan="4">Zero security findings detected.</td></tr>'}
+          {"".join(findings_rows) if findings_rows else '<tr><td colspan="4">Zero security findings detected.</td></tr>'}
         </tbody>
       </table>
     </div>

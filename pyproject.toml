@@ -56,6 +56,8 @@ path = "src/python_hunter/__init__.py"
 packages = ["src/python_hunter"]
 
 [tool.ruff]
+# Older ruff versions do not look in src/ by default, and would sort python_hunter as third-party.
+src = [".", "src"]
 target-version = "py312"
 line-length = 100
 # Intentionally vulnerable and malformed sample code used as scanner input.
