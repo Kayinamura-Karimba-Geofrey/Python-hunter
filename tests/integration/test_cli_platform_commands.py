@@ -2,7 +2,24 @@
 
 import pytest
 
-from python_hunter.interfaces.cli.main import run_cli
+from python_hunter.interfaces.cli.main import EXPERIMENTAL_COMMANDS, create_parser, run_cli
+
+
+@pytest.fixture
+def experimental(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PYH_EXPERIMENTAL", "1")
+
+
+@pytest.mark.parametrize("command", sorted(EXPERIMENTAL_COMMANDS))
+def test_simulated_command_is_refused_by_default(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("PYH_EXPERIMENTAL", raising=False)
+    assert run_cli([command]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "not implemented yet" in err
+    assert f"\n    {command} " not in create_parser().format_help()
 
 
 @pytest.mark.parametrize(
@@ -31,14 +48,17 @@ from python_hunter.interfaces.cli.main import run_cli
         ["github", "repositories"],
     ],
 )
+@pytest.mark.usefixtures("experimental")
 def test_platform_command_succeeds(argv: list[str]) -> None:
     assert run_cli(argv) == 0
 
 
+@pytest.mark.usefixtures("experimental")
 def test_monitor_stop_unknown_repository_fails() -> None:
     assert run_cli(["monitor", "stop", "never/registered"]) == 1
 
 
+@pytest.mark.usefixtures("experimental")
 def test_integrations_test_unknown_id_fails() -> None:
     assert run_cli(["integrations", "test", "int-missing"]) == 1
 

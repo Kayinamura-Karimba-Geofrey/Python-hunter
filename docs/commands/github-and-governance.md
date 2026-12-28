@@ -2,6 +2,8 @@
 
 Python Hunter extends beyond local command-line analysis to operate as a centralized, multi-tenant security platform with continuous GitHub App automation, autonomous security operations, and enterprise governance.
 
+> **Status: experimental.** None of the commands on this page work against real services yet. `github`, `integrations`, `org`, `monitor`, `alerts`, `incidents`, `jobs`, `health`, `intelligence`, `posture`, `remediation` and `trends` show simulated or empty data, and are disabled unless `PYH_EXPERIMENTAL=1` is set. This page describes the intended behavior; its example output is illustrative.
+
 ---
 
 ## 1. GitHub App Platform Integration (`github`)

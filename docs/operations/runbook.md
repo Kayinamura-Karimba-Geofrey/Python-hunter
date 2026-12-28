@@ -1,5 +1,7 @@
 # Production Operations Runbook - Python Hunter Platform
 
+> **Status: design only.** The database migrations, worker pools and job queue commands below do not exist yet.
+
 ## Operational Procedures
 
 ### 1. Zero-Downtime Deployment

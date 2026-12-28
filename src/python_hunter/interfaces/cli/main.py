@@ -1,6 +1,7 @@
 """CLI Bootstrap Interface for Python Hunter."""
 
 import argparse
+import os
 import sys
 from collections.abc import Callable
 from typing import NoReturn
@@ -120,6 +121,30 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     "org": run_org_command,
     "integrations": run_integrations_command,
 }
+
+# These report on an in-memory platform that starts empty on every run, or on integrations
+# that contact no service, so their output does not describe anything real yet.
+EXPERIMENTAL_COMMANDS = frozenset(
+    {
+        "alerts",
+        "github",
+        "health",
+        "incidents",
+        "integrations",
+        "intelligence",
+        "jobs",
+        "monitor",
+        "org",
+        "posture",
+        "remediation",
+        "trends",
+    }
+)
+
+
+def experimental_enabled() -> bool:
+    """PYH_EXPERIMENTAL=1 makes the simulated platform commands available."""
+    return os.environ.get("PYH_EXPERIMENTAL", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -316,7 +341,8 @@ def create_parser() -> argparse.ArgumentParser:
     # Command: git
     register_git_subcommand(subparsers)
 
-    register_github_command(subparsers)
+    if experimental_enabled():
+        register_github_command(subparsers)
 
     # Command: taint
     register_taint_subcommand(subparsers)
@@ -345,10 +371,11 @@ def create_parser() -> argparse.ArgumentParser:
 
     register_scan_command(subparsers)
     register_clean_command(subparsers)
-    register_intelligence_commands(subparsers)
-    register_operations_commands(subparsers)
-    register_org_command(subparsers)
-    register_integrations_command(subparsers)
+    if experimental_enabled():
+        register_intelligence_commands(subparsers)
+        register_operations_commands(subparsers)
+        register_org_command(subparsers)
+        register_integrations_command(subparsers)
 
     # Command: sbom
     register_sbom_command(subparsers)
@@ -373,6 +400,16 @@ def create_parser() -> argparse.ArgumentParser:
 
 def run_cli(args: list[str] | None = None) -> int:
     """Run CLI execution flow."""
+    args = sys.argv[1:] if args is None else args
+    if args and args[0] in EXPERIMENTAL_COMMANDS:
+        if not experimental_enabled():
+            sys.stderr.write(
+                f"Error: '{args[0]}' is not implemented yet; its output is simulated. "
+                "Set PYH_EXPERIMENTAL=1 to run it anyway.\n"
+            )
+            return 2
+        sys.stderr.write(f"Warning: '{args[0]}' is experimental; its output is simulated.\n")
+
     parser = create_parser()
     try:
         parsed_args = parser.parse_args(args)

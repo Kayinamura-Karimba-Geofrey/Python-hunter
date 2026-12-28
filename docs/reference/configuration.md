@@ -49,6 +49,12 @@ python-hunter config
 | `PYH_MAX_ARCHIVE_RATIO`| Integer | `10` | Maximum decompression ratio to prevent Zip-Bomb denial of service attacks. |
 | `PYH_MIN_SEVERITY` | String | `LOW` | Minimum severity threshold to retain in scan results (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`). |
 
+### Experimental Commands
+
+| Variable | Type | Default | Description |
+| :--- | :---: | :---: | :--- |
+| `PYH_EXPERIMENTAL` | Boolean | `false` | Enable platform commands whose output is still simulated, such as `github`, `integrations`, `posture` and `monitor`. |
+
 ### Vulnerability Lookups
 
 | Variable | Type | Default | Description |
