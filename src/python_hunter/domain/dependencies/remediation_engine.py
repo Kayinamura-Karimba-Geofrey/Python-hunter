@@ -1,6 +1,7 @@
 """Remediation Engine for safe dependency upgrades and breaking-change evaluation."""
 
 from dataclasses import dataclass
+
 from python_hunter.domain.dependencies.models import Dependency
 from python_hunter.domain.dependencies.semver_engine import SemVerEngine
 from python_hunter.domain.dependencies.vulnerability_intel import Advisory
@@ -21,7 +22,9 @@ class RemediationEngine:
     """Calculates minimal safe upgrade paths and mitigation recommendations."""
 
     @staticmethod
-    def generate_recommendation(dependency: Dependency, advisory: Advisory) -> RemediationRecommendation:
+    def generate_recommendation(
+        dependency: Dependency, advisory: Advisory
+    ) -> RemediationRecommendation:
         curr_ver = dependency.version or "0.0.0"
         patched_ver = advisory.patched_versions or ""
 

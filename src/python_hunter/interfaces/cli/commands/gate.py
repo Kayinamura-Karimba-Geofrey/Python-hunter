@@ -25,9 +25,7 @@ def run_gate_command(args: argparse.Namespace) -> int:
         print(f"Analysis Error: {e}", file=sys.stderr)
         return 2
 
-    policy_engine = SecurityPolicyEngine.from_config_file(
-        f"{args.target}/pyh_policy.yml"
-    )
+    policy_engine = SecurityPolicyEngine.from_config_file(f"{args.target}/pyh_policy.yml")
 
     correlator = FindingCorrelator()
     deduped, attack_paths = correlator.correlate(findings)

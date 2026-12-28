@@ -1,14 +1,18 @@
 """Offline Vulnerability Database Manager with Freshness Tracking, Atomic Updates, and Rollback."""
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import json
+import logging
 import os
 import shutil
 import tempfile
-from typing import Any, Dict, List
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
 from python_hunter.domain.dependencies.models import Ecosystem
 from python_hunter.domain.dependencies.vulnerability_intel import Advisory, VulnerabilityProvider
+
+logger = logging.getLogger(__name__)
 
 
 def _default_db_dir() -> str:
@@ -33,7 +37,7 @@ class DatabaseMetadata:
 
     def __post_init__(self) -> None:
         if not self.last_update:
-            self.last_update = datetime.now(timezone.utc).isoformat()
+            self.last_update = datetime.now(UTC).isoformat()
 
 
 class AdvisoryDatabase(VulnerabilityProvider):
@@ -45,7 +49,7 @@ class AdvisoryDatabase(VulnerabilityProvider):
         self.data_path = os.path.join(self.db_dir, "advisories.json")
         self.backup_dir = os.path.join(self.db_dir, ".backup")
         self.metadata = DatabaseMetadata()
-        self.advisories: Dict[str, List[Advisory]] = {}
+        self.advisories: dict[str, list[Advisory]] = {}
         self._initialize_database()
 
     def _initialize_database(self) -> None:
@@ -88,7 +92,9 @@ class AdvisoryDatabase(VulnerabilityProvider):
                 severity="HIGH",
                 cvss=7.5,
                 description="Session cookie disclosure when using custom response handlers",
-                references=["https://github.com/pallets/flask/security/advisories/GHSA-j8r2-6x86-vh33"],
+                references=[
+                    "https://github.com/pallets/flask/security/advisories/GHSA-j8r2-6x86-vh33"
+                ],
                 vulnerable_functions=["process_response"],
             ),
             Advisory(
@@ -123,7 +129,7 @@ class AdvisoryDatabase(VulnerabilityProvider):
             self.advisories.setdefault(adv.package.lower(), []).append(adv)
         self.metadata = DatabaseMetadata(
             database_version="1.0.0",
-            last_update=datetime.now(timezone.utc).isoformat(),
+            last_update=datetime.now(UTC).isoformat(),
             total_advisories=len(defaults),
         )
         self._save_database()
@@ -132,19 +138,21 @@ class AdvisoryDatabase(VulnerabilityProvider):
         raw_data = []
         for pkg_advs in self.advisories.values():
             for a in pkg_advs:
-                raw_data.append({
-                    "identifier": a.identifier,
-                    "cve_id": a.cve_id,
-                    "package": a.package,
-                    "ecosystem": a.ecosystem.value,
-                    "affected_versions": a.affected_versions,
-                    "patched_versions": a.patched_versions,
-                    "severity": a.severity,
-                    "cvss": a.cvss,
-                    "description": a.description,
-                    "references": a.references,
-                    "vulnerable_functions": a.vulnerable_functions,
-                })
+                raw_data.append(
+                    {
+                        "identifier": a.identifier,
+                        "cve_id": a.cve_id,
+                        "package": a.package,
+                        "ecosystem": a.ecosystem.value,
+                        "affected_versions": a.affected_versions,
+                        "patched_versions": a.patched_versions,
+                        "severity": a.severity,
+                        "cvss": a.cvss,
+                        "description": a.description,
+                        "references": a.references,
+                        "vulnerable_functions": a.vulnerable_functions,
+                    }
+                )
 
         # V-10 fix: atomic write (temp file in the same directory + rename). Never
         # writes through symlinks and never leaves partially-written databases.
@@ -208,12 +216,14 @@ class AdvisoryDatabase(VulnerabilityProvider):
             # Failure / Corruption recovery
             self.rollback_database()
 
-    def get_advisories(self, package: str, ecosystem: Ecosystem) -> List[Advisory]:
+    def get_advisories(self, package: str, ecosystem: Ecosystem) -> list[Advisory]:
         pkg_key = package.lower().strip()
         matched = self.advisories.get(pkg_key, [])
         return [a for a in matched if a.ecosystem == ecosystem or ecosystem == Ecosystem.GENERIC]
 
-    def update_database_atomic(self, new_advisories: List[Advisory], new_version: str = "1.1.0") -> bool:
+    def update_database_atomic(
+        self, new_advisories: list[Advisory], new_version: str = "1.1.0"
+    ) -> bool:
         """Atomic update with backup created prior to write."""
         os.makedirs(self.backup_dir, exist_ok=True)
         if os.path.exists(self.data_path):
@@ -225,7 +235,7 @@ class AdvisoryDatabase(VulnerabilityProvider):
             for adv in new_advisories:
                 self.advisories.setdefault(adv.package.lower(), []).append(adv)
             self.metadata.database_version = new_version
-            self.metadata.last_update = datetime.now(timezone.utc).isoformat()
+            self.metadata.last_update = datetime.now(UTC).isoformat()
             self.metadata.total_advisories = sum(len(v) for v in self.advisories.values())
             self._save_database()
             return True
@@ -247,9 +257,10 @@ class AdvisoryDatabase(VulnerabilityProvider):
         if self.metadata.last_update:
             try:
                 dt = datetime.fromisoformat(self.metadata.last_update.replace("Z", "+00:00"))
-                age = (datetime.now(timezone.utc) - dt).days
+                age = (datetime.now(UTC) - dt).days
                 self.metadata.age_days = age
                 self.metadata.is_stale = age > 30
-            except Exception:
-                pass
+            except (TypeError, ValueError) as exc:
+                logger.warning("Advisory database has an unreadable update date: %s", exc)
+                self.metadata.is_stale = True
         return self.metadata

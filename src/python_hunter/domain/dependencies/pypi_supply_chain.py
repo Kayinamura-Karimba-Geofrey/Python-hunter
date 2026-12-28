@@ -1,19 +1,21 @@
 """Static PyPI Supply-Chain Security & Setup.py Malicious Hook Analyzer."""
 
 import ast
+import logging
 import os
 import re
-from typing import List, Set, Tuple
 
 from python_hunter.domain.common.enums import Category, Confidence, Severity
 from python_hunter.domain.common.value_objects import Location
 from python_hunter.domain.findings.finding import Finding
 
+logger = logging.getLogger(__name__)
+
 
 class PyPISupplyChainAnalyzer:
     """Statically inspects PyPI package setup scripts, packaging hooks, obfuscation, exfiltration, and typosquatting signals."""
 
-    POPULAR_PYPI_PACKAGES: Set[str] = {
+    POPULAR_PYPI_PACKAGES: set[str] = {
         "requests",
         "urllib3",
         "numpy",
@@ -54,7 +56,7 @@ class PyPISupplyChainAnalyzer:
     }
 
     # Known exfiltration endpoints & webhook patterns frequently used by PyPI malware
-    MALICIOUS_ENDPOINTS: List[Tuple[str, str]] = [
+    MALICIOUS_ENDPOINTS: list[tuple[str, str]] = [
         ("DISCORD_WEBHOOK", r"https://(?:discord(?:app)?\.com)/api/webhooks/"),
         ("TELEGRAM_BOT", r"https://api\.telegram\.org/bot"),
         ("WEBHOOK_SITE", r"https://webhook\.site/"),
@@ -64,7 +66,7 @@ class PyPISupplyChainAnalyzer:
     ]
 
     # Obfuscation and dynamic execution patterns
-    SUSPICIOUS_EXEC_PATTERNS: List[Tuple[str, str]] = [
+    SUSPICIOUS_EXEC_PATTERNS: list[tuple[str, str]] = [
         ("BASE64_EXEC", r"(?:eval|exec)\s*\(\s*(?:base64\.)?b64decode\("),
         ("HEX_EXEC", r"(?:eval|exec)\s*\(\s*(?:bytes\.)?fromhex\("),
         ("ZLIB_EXEC", r"(?:eval|exec)\s*\(\s*zlib\.decompress\("),
@@ -151,8 +153,8 @@ class PyPISupplyChainAnalyzer:
         try:
             tree = ast.parse(content, filename=setup_path)
             findings.extend(self._analyze_setup_ast(tree, rel_path, content))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Could not analyze %s, results are incomplete: %s", rel_path, exc)
 
         return findings
 
@@ -165,7 +167,14 @@ class PyPISupplyChainAnalyzer:
             # Check for custom classes subclassing install, develop, or egg_info
             if isinstance(node, ast.ClassDef):
                 base_names = [self._get_name(b) for b in node.bases]
-                hook_bases = {"install", "develop", "egg_info", "build_py", "PostInstallCommand", "PreInstallCommand"}
+                hook_bases = {
+                    "install",
+                    "develop",
+                    "egg_info",
+                    "build_py",
+                    "PostInstallCommand",
+                    "PreInstallCommand",
+                }
                 if any(any(h.lower() in b.lower() for h in hook_bases) for b in base_names):
                     # Check if class overrides run() or __init__() and has dangerous calls
                     has_dangerous_call = False
@@ -188,7 +197,12 @@ class PyPISupplyChainAnalyzer:
                                                     f"potentially malicious operations ({func_name}) during package installation."
                                                 ),
                                                 file_path=rel_path,
-                                                location=Location(item.lineno, item.lineno, item.col_offset + 1, item.col_offset + 1),
+                                                location=Location(
+                                                    item.lineno,
+                                                    item.lineno,
+                                                    item.col_offset + 1,
+                                                    item.col_offset + 1,
+                                                ),
                                                 evidence=f"class {node.name} -> def {item.name}: calls {func_name}()",
                                                 remediation="Do not execute shell commands or network requests during package installation.",
                                             )
@@ -215,7 +229,12 @@ class PyPISupplyChainAnalyzer:
                                         "This runs automatically whenever the package is inspected or installed."
                                     ),
                                     file_path=rel_path,
-                                    location=Location(subnode.lineno, subnode.lineno, subnode.col_offset + 1, subnode.col_offset + 1),
+                                    location=Location(
+                                        subnode.lineno,
+                                        subnode.lineno,
+                                        subnode.col_offset + 1,
+                                        subnode.col_offset + 1,
+                                    ),
                                     evidence=f"Top-level call: {func_name}()",
                                     remediation="Remove side-effects and dangerous top-level execution from setup.py.",
                                 )
@@ -226,7 +245,7 @@ class PyPISupplyChainAnalyzer:
     def _analyze_dependencies(self, workspace_path: str) -> list[Finding]:
         """Extracts dependency names from requirements.txt, pyproject.toml, and Pipfile and detects typosquatting."""
         findings: list[Finding] = []
-        deps_found: list[Tuple[str, str, int]] = []  # (dep_name, source_file, line_num)
+        deps_found: list[tuple[str, str, int]] = []  # (dep_name, source_file, line_num)
 
         # 1. requirements.txt / requirements-dev.txt
         req_files = ["requirements.txt", "requirements-dev.txt", "requirements.in"]
@@ -242,8 +261,8 @@ class PyPISupplyChainAnalyzer:
                             match = re.match(r"^([a-zA-Z0-9_-]+)", line)
                             if match:
                                 deps_found.append((match.group(1).lower(), rf, lineno))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Could not analyze %s, results are incomplete: %s", p, exc)
 
         # 2. pyproject.toml
         pyproj_path = os.path.join(workspace_path, "pyproject.toml")
@@ -252,15 +271,17 @@ class PyPISupplyChainAnalyzer:
                 with open(pyproj_path, encoding="utf-8", errors="ignore") as f:
                     content = f.read()
                     # Simple regex extraction of dependencies list in [project.dependencies] or [tool.poetry.dependencies]
-                    for match in re.finditer(r'["\']([a-zA-Z0-9_-]+)(?:[><=~!^].*?)?["\']', content):
+                    for match in re.finditer(
+                        r'["\']([a-zA-Z0-9_-]+)(?:[><=~!^].*?)?["\']', content
+                    ):
                         dep_candidate = match.group(1).lower()
                         lineno = content[: match.start()].count("\n") + 1
                         deps_found.append((dep_candidate, "pyproject.toml", lineno))
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Could not analyze %s, results are incomplete: %s", pyproj_path, exc)
 
         # Check all extracted dependencies against popular PyPI packages for typosquatting
-        seen_typos: set[Tuple[str, str]] = set()
+        seen_typos: set[tuple[str, str]] = set()
         for dep_name, source_file, lineno in deps_found:
             for pop_pkg in self.POPULAR_PYPI_PACKAGES:
                 if dep_name != pop_pkg and self._is_typosquat(dep_name, pop_pkg):
@@ -292,7 +313,11 @@ class PyPISupplyChainAnalyzer:
         findings: list[Finding] = []
         for root, dirs, files in os.walk(workspace_path):
             # Skip hidden and test directories
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("tests", "venv", ".venv", "node_modules")]
+            dirs[:] = [
+                d
+                for d in dirs
+                if not d.startswith(".") and d not in ("tests", "venv", ".venv", "node_modules")
+            ]
             for file_name in files:
                 if file_name == "__init__.py":
                     init_path = os.path.join(root, file_name)
@@ -340,8 +365,10 @@ class PyPISupplyChainAnalyzer:
                                         remediation="Remove suspicious telemetry / exfiltration endpoints from package modules.",
                                     )
                                 )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning(
+                            "Could not analyze %s, results are incomplete: %s", rel_path, exc
+                        )
 
         return findings
 
@@ -368,7 +395,10 @@ class PyPISupplyChainAnalyzer:
         leaf = func_name.split(".")[-1].lower()
         full = func_name.lower()
         if leaf in dangerous_calls:
-            if any(mod in full for mod in ("os.", "subprocess.", "urllib.", "requests.", "posix.", "pty.")):
+            if any(
+                mod in full
+                for mod in ("os.", "subprocess.", "urllib.", "requests.", "posix.", "pty.")
+            ):
                 return True
             if leaf in ("exec", "eval", "system"):
                 return True
@@ -395,7 +425,7 @@ class PyPISupplyChainAnalyzer:
 
         # Case 1: Same length (substitution or adjacent transposition)
         if len(name1) == len(name2):
-            mismatches = [i for i, (a, b) in enumerate(zip(name1, name2)) if a != b]
+            mismatches = [i for i, (a, b) in enumerate(zip(name1, name2, strict=True)) if a != b]
             if len(mismatches) == 1:
                 return True
             if len(mismatches) == 2:

@@ -7,10 +7,11 @@ import sys
 from python_hunter.interfaces.lsp.server import LSPServer
 
 
-def register_lsp_command(subparsers: argparse._SubParsersAction) -> None:
+def register_lsp_command(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Register the lsp command."""
     parser = subparsers.add_parser(
-        "lsp", help="Run Language Server Protocol (LSP 3.17) server for real-time in-editor security diagnostics"
+        "lsp",
+        help="Run Language Server Protocol (LSP 3.17) server for real-time in-editor security diagnostics",
     )
     _configure_parser(parser)
 
@@ -65,7 +66,9 @@ def run_lsp_command(args: list[str] | argparse.Namespace) -> int:
         try:
             port = int(port_str)
         except ValueError:
-            sys.stderr.write(f"Error: Invalid TCP port specification '{parsed.tcp}'. Expected integer or host:port.\n")
+            sys.stderr.write(
+                f"Error: Invalid TCP port specification '{parsed.tcp}'. Expected integer or host:port.\n"
+            )
             return 1
 
         sys.stderr.write(f"Python Hunter LSP server listening on tcp://{host}:{port}...\n")

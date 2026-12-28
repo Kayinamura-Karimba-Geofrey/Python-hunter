@@ -1,17 +1,31 @@
 """Static Supply-Chain Security & Lifecycle Script Analyzer for NPM."""
 
 import json
+import logging
 import os
 import re
+
 from python_hunter.domain.common.enums import Category, Confidence, Severity
 from python_hunter.domain.common.value_objects import Location
 from python_hunter.domain.findings.finding import Finding
+
+logger = logging.getLogger(__name__)
 
 
 class NPMSupplyChainAnalyzer:
     """Statically inspects NPM lifecycle scripts, obfuscation, network calls, and typosquatting signals."""
 
-    POPULAR_PACKAGES = {"react", "express", "lodash", "axios", "next", "vue", "typescript", "jest", "webpack"}
+    POPULAR_PACKAGES = {
+        "react",
+        "express",
+        "lodash",
+        "axios",
+        "next",
+        "vue",
+        "typescript",
+        "jest",
+        "webpack",
+    }
     SUSPICIOUS_PATTERNS = [
         ("NETWORK", r"curl\s+|wget\s+|fetch\(|http\.request\(|axios\("),
         ("PROCESS", r"child_process|exec\(|execSync\(|spawn\(|bash\s+|sh\s+"),
@@ -20,7 +34,7 @@ class NPMSupplyChainAnalyzer:
     ]
 
     def analyze_workspace(self, workspace_path: str) -> list[Finding]:
-        findings = []
+        findings: list[Finding] = []
         package_json_path = os.path.join(workspace_path, "package.json")
 
         if not os.path.exists(package_json_path):
@@ -72,8 +86,10 @@ class NPMSupplyChainAnalyzer:
                             )
                         )
 
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Could not analyze %s, results are incomplete: %s", package_json_path, exc
+            )
 
         return findings
 
@@ -85,7 +101,7 @@ class NPMSupplyChainAnalyzer:
 
         # Case 1: Same length (substitution or adjacent transposition)
         if len(name1) == len(name2):
-            mismatches = [i for i, (a, b) in enumerate(zip(name1, name2)) if a != b]
+            mismatches = [i for i, (a, b) in enumerate(zip(name1, name2, strict=True)) if a != b]
             if len(mismatches) == 1:
                 return True
             if len(mismatches) == 2:

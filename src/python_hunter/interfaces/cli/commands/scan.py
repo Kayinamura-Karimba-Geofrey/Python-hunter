@@ -8,25 +8,56 @@ from python_hunter.application.orchestrator.scan_context import ScanResult
 from python_hunter.domain.policy.policy_models import GateResult
 
 
-def register_scan_command(subparsers: argparse._SubParsersAction) -> None:
+def register_scan_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the 'scan' command."""
-    scan_parser = subparsers.add_parser("scan", help="Execute security scan on target directory or repository")
-    scan_parser.add_argument("target", nargs="?", default=".", help="Target path to scan (local directory or remote git URL)")
+    scan_parser = subparsers.add_parser(
+        "scan", help="Execute security scan on target directory or repository"
+    )
+    scan_parser.add_argument(
+        "target",
+        nargs="?",
+        default=".",
+        help="Target path to scan (local directory or remote git URL)",
+    )
     scan_parser.add_argument("--branch", default="", help="Git branch to clone/scan")
-    scan_parser.add_argument("--commit", default="", help="Specific Git commit SHA to checkout and scan")
+    scan_parser.add_argument(
+        "--commit", default="", help="Specific Git commit SHA to checkout and scan"
+    )
     scan_parser.add_argument(
         "--format",
-        choices=["terminal", "json", "sarif", "markdown", "md", "html", "csv", "cyclonedx", "cdx", "spdx", "spdx-json"],
+        choices=[
+            "terminal",
+            "json",
+            "sarif",
+            "markdown",
+            "md",
+            "html",
+            "csv",
+            "cyclonedx",
+            "cdx",
+            "spdx",
+            "spdx-json",
+        ],
         default="terminal",
         help="Output format (terminal, json, sarif, markdown, html, csv, cyclonedx, spdx)",
     )
     scan_parser.add_argument("-o", "--output", help="Output file path")
     scan_parser.add_argument(
-        "--fail-on", default="high", help="Severity threshold to trigger non-zero exit code (critical, high, medium, low)"
+        "--fail-on",
+        default="high",
+        help="Severity threshold to trigger non-zero exit code (critical, high, medium, low)",
     )
     scan_parser.add_argument("--ci", action="store_true", help="Enable CI-friendly execution mode")
-    scan_parser.add_argument("--clean", action="store_true", help="Automatically remediate/clean detected malware threats (e.g. PolinRider)")
-    scan_parser.add_argument("--language", action="append", help="Target language filter (e.g. java, go, rust)")
+    scan_parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="Automatically remediate/clean detected malware threats (e.g. PolinRider)",
+    )
+    scan_parser.add_argument(
+        "--language", action="append", help="Target language filter (e.g. java, go, rust)"
+    )
     scan_parser.add_argument(
         "--timeout",
         type=int,
@@ -39,13 +70,25 @@ def register_scan_command(subparsers: argparse._SubParsersAction) -> None:
         default=None,
         help="Inactivity timeout in seconds before aborting stalled git clone (default: 45s)",
     )
-    scan_parser.add_argument("--no-secrets", action="store_true", help="Disable secret scanning during security scan")
     scan_parser.add_argument(
-        "--no-dependencies", "--no-sca", dest="no_dependencies", action="store_true", help="Disable SCA dependency and vulnerability scanning"
+        "--no-secrets", action="store_true", help="Disable secret scanning during security scan"
     )
-    scan_parser.add_argument("--offline", action="store_true", help="Operate strictly offline without querying remote vulnerability databases")
     scan_parser.add_argument(
-        "--no-record", action="store_true", help="Do not save this scan to the local scan history (PYH_DATA_DIR)"
+        "--no-dependencies",
+        "--no-sca",
+        dest="no_dependencies",
+        action="store_true",
+        help="Disable SCA dependency and vulnerability scanning",
+    )
+    scan_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Operate strictly offline without querying remote vulnerability databases",
+    )
+    scan_parser.add_argument(
+        "--no-record",
+        action="store_true",
+        help="Do not save this scan to the local scan history (PYH_DATA_DIR)",
     )
 
 
@@ -104,6 +147,8 @@ def _record_scan(target: str, res: ScanResult, gate: GateResult, created_at: str
         store = ScanResultStore()
         record = build_scan_record(res.context.scan_id, target, "severity", res, gate, created_at)
         store.save_scan(record)
-        store.append_audit("SCAN_EXECUTED", "cli", target, "FAILURE" if res.failed_checks else "SUCCESS")
+        store.append_audit(
+            "SCAN_EXECUTED", "cli", target, "FAILURE" if res.failed_checks else "SUCCESS"
+        )
     except Exception as e:
         sys.stderr.write(f"Warning: scan completed but could not be recorded: {e}\n")

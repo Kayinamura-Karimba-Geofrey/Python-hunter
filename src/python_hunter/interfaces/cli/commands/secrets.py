@@ -48,7 +48,11 @@ def _output_text(result: dict[str, Any]) -> None:
         _emit(f"Detector ID: {finding.rule_id}")
         _emit(f"Severity:    {finding.severity}")
         _emit(f"Title:       {finding.title}")
-        loc_str = f"{finding.file_path}:{finding.location.line_start}" if finding.location else finding.file_path
+        loc_str = (
+            f"{finding.file_path}:{finding.location.line_start}"
+            if finding.location
+            else finding.file_path
+        )
         _emit(f"File:        {loc_str}")
         _emit(f"Description: {finding.description}")
         _emit(f"Evidence:    {finding.evidence}")
@@ -63,20 +67,22 @@ def _output_json(result: dict[str, Any]) -> None:
     for f in result["findings"]:
         line = f.location.line_start if f.location else 1
         col = f.location.column_start if f.location else 0
-        serializable_findings.append({
-            "detector_id": f.rule_id,
-            "title": f.title,
-            "severity": f.severity,
-            "confidence": f.confidence,
-            "category": f.category,
-            "file_path": f.file_path,
-            "line": line,
-            "column": col,
-            "description": f.description,
-            "evidence": f.evidence,
-            "remediation": f.remediation,
-            "fingerprint": f.fingerprint,
-        })
+        serializable_findings.append(
+            {
+                "detector_id": f.rule_id,
+                "title": f.title,
+                "severity": f.severity,
+                "confidence": f.confidence,
+                "category": f.category,
+                "file_path": f.file_path,
+                "line": line,
+                "column": col,
+                "description": f.description,
+                "evidence": f.evidence,
+                "remediation": f.remediation,
+                "fingerprint": f.fingerprint,
+            }
+        )
 
     json_output = {
         "project_name": result["project_name"],

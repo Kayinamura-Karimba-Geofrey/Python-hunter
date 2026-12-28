@@ -10,7 +10,9 @@ from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.taint.models import TaintFlow
 
 
-def register_taint_subcommand(subparsers: argparse._SubParsersAction) -> None:
+def register_taint_subcommand(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register 'taint' subcommand in CLI argument parser."""
     parser = subparsers.add_parser(
         "taint",
@@ -75,7 +77,7 @@ def _render_text(res: dict[str, Any], details: bool, fail_on: str | None) -> int
 
     if findings:
         print(f"\n[!] Discovered {len(findings)} dataflow vulnerabilities:")
-        for idx, (f, flow) in enumerate(zip(findings, flows), start=1):
+        for idx, (f, flow) in enumerate(zip(findings, flows, strict=False), start=1):
             print(f"\n--- Flow #{idx} [{f.severity.value}] {f.rule_id}: {f.title} ---")
             print(f"File     : {f.file_path}:{f.location.line_start if f.location else '1'}")
             print(f"Source   : {flow.source_node.label} ({flow.source_category.value})")

@@ -1,6 +1,7 @@
 """CLI Explain Command for Security Dataflow Evidence and Exploitability Proofs."""
 
 import argparse
+
 from python_hunter.application.use_cases.analyze_taint import AnalyzeTaintUseCase
 
 
@@ -24,13 +25,19 @@ def run_explain_command(args: argparse.Namespace) -> int:
     matched = 0
     for flow in flows:
         if flow.proof:
-            if finding_id is None or finding_id in flow.proof.sink_description or finding_id in flow.vulnerability_type:
+            if (
+                finding_id is None
+                or finding_id in flow.proof.sink_description
+                or finding_id in flow.vulnerability_type
+            ):
                 print(flow.proof.explain())
                 print("-" * 58)
                 matched += 1
 
     if matched == 0:
-        print(f"No dataflow proof matched finding ID '{finding_id}'. Showing first available proof:")
+        print(
+            f"No dataflow proof matched finding ID '{finding_id}'. Showing first available proof:"
+        )
         if flows[0].proof:
             print(flows[0].proof.explain())
 

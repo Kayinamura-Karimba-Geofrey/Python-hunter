@@ -17,17 +17,17 @@ from python_hunter.domain.dependencies.provenance import DependencyProvenance
 from python_hunter.domain.dependencies.version import VersionSpec
 
 __all__ = [
-    "Ecosystem",
-    "DependencyType",
-    "PackageManager",
-    "ManifestType",
-    "SourceType",
-    "DependencySource",
     "Dependency",
-    "DependencyGraphNode",
     "DependencyGraph",
+    "DependencyGraphNode",
     "DependencyInventory",
-    "normalize_package_name",
-    "VersionSpec",
     "DependencyProvenance",
+    "DependencySource",
+    "DependencyType",
+    "Ecosystem",
+    "ManifestType",
+    "PackageManager",
+    "SourceType",
+    "VersionSpec",
+    "normalize_package_name",
 ]

@@ -1,7 +1,7 @@
 """Central Dependency Ecosystem Registry."""
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+
 from python_hunter.domain.dependencies.models import Ecosystem, ManifestType, PackageManager
 
 
@@ -9,9 +9,9 @@ from python_hunter.domain.dependencies.models import Ecosystem, ManifestType, Pa
 class EcosystemSpec:
     name: str
     ecosystem: Ecosystem
-    package_managers: List[PackageManager]
-    manifest_files: List[ManifestType]
-    lock_files: List[ManifestType]
+    package_managers: list[PackageManager]
+    manifest_files: list[ManifestType]
+    lock_files: list[ManifestType]
     default_registry_url: str
 
 
@@ -19,7 +19,7 @@ class DependencyEcosystemRegistry:
     """Registry managing supported ecosystems and their associated manifests."""
 
     def __init__(self) -> None:
-        self.ecosystems: Dict[Ecosystem, EcosystemSpec] = {}
+        self.ecosystems: dict[Ecosystem, EcosystemSpec] = {}
         self._bootstrap_ecosystems()
 
     def _bootstrap_ecosystems(self) -> None:
@@ -27,9 +27,24 @@ class DependencyEcosystemRegistry:
             EcosystemSpec(
                 name="PyPI",
                 ecosystem=Ecosystem.PYTHON,
-                package_managers=[PackageManager.PIP, PackageManager.POETRY, PackageManager.PIPENV, PackageManager.UV, PackageManager.SETUPTOOLS],
-                manifest_files=[ManifestType.REQUIREMENTS_TXT, ManifestType.PYPROJECT_TOML, ManifestType.PIPFILE, ManifestType.SETUP_PY],
-                lock_files=[ManifestType.POETRY_LOCK, ManifestType.PIPFILE_LOCK, ManifestType.UV_LOCK],
+                package_managers=[
+                    PackageManager.PIP,
+                    PackageManager.POETRY,
+                    PackageManager.PIPENV,
+                    PackageManager.UV,
+                    PackageManager.SETUPTOOLS,
+                ],
+                manifest_files=[
+                    ManifestType.REQUIREMENTS_TXT,
+                    ManifestType.PYPROJECT_TOML,
+                    ManifestType.PIPFILE,
+                    ManifestType.SETUP_PY,
+                ],
+                lock_files=[
+                    ManifestType.POETRY_LOCK,
+                    ManifestType.PIPFILE_LOCK,
+                    ManifestType.UV_LOCK,
+                ],
                 default_registry_url="https://pypi.org/pypi",
             ),
             EcosystemSpec(
@@ -37,7 +52,11 @@ class DependencyEcosystemRegistry:
                 ecosystem=Ecosystem.JAVASCRIPT,
                 package_managers=[PackageManager.NPM, PackageManager.YARN, PackageManager.PNPM],
                 manifest_files=[ManifestType.PACKAGE_JSON],
-                lock_files=[ManifestType.PACKAGE_LOCK_JSON, ManifestType.YARN_LOCK, ManifestType.PNPM_LOCK],
+                lock_files=[
+                    ManifestType.PACKAGE_LOCK_JSON,
+                    ManifestType.YARN_LOCK,
+                    ManifestType.PNPM_LOCK,
+                ],
                 default_registry_url="https://registry.npmjs.org",
             ),
             EcosystemSpec(
@@ -95,10 +114,10 @@ class DependencyEcosystemRegistry:
     def register_ecosystem(self, spec: EcosystemSpec) -> None:
         self.ecosystems[spec.ecosystem] = spec
 
-    def get_spec(self, ecosystem: Ecosystem) -> Optional[EcosystemSpec]:
+    def get_spec(self, ecosystem: Ecosystem) -> EcosystemSpec | None:
         return self.ecosystems.get(ecosystem)
 
-    def detect_ecosystem_by_filename(self, filename: str) -> Optional[EcosystemSpec]:
+    def detect_ecosystem_by_filename(self, filename: str) -> EcosystemSpec | None:
         for spec in self.ecosystems.values():
             for m in spec.manifest_files + spec.lock_files:
                 if filename.lower() == m.value.lower():

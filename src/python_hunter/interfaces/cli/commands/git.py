@@ -10,7 +10,9 @@ from python_hunter.domain.findings.finding import Finding
 from python_hunter.domain.git.models import SecretLifecycleStatus
 
 
-def register_git_subcommand(subparsers: argparse._SubParsersAction) -> None:
+def register_git_subcommand(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register 'git' subcommand in CLI argument parser."""
     parser = subparsers.add_parser(
         "git",
@@ -72,7 +74,11 @@ def run_git_command(args: argparse.Namespace) -> int:
 
     if not res.get("is_git_repository"):
         if args.format == "json":
-            print(json.dumps({"error": f"Path '{args.target}' is not a valid Git repository."}, indent=2))
+            print(
+                json.dumps(
+                    {"error": f"Path '{args.target}' is not a valid Git repository."}, indent=2
+                )
+            )
         else:
             print(f"[-] Error: Path '{args.target}' is not a valid Git repository.")
         return 1
@@ -108,7 +114,11 @@ def _render_text(res: dict[str, Any], details: bool, fail_on: str | None) -> int
     if details and records:
         print("\n--- Historical Secret Lifecycles ---")
         for rec in records:
-            status = "REMOVED" if rec.current_status == SecretLifecycleStatus.REMOVED_FROM_HEAD else "STILL PRESENT"
+            status = (
+                "REMOVED"
+                if rec.current_status == SecretLifecycleStatus.REMOVED_FROM_HEAD
+                else "STILL PRESENT"
+            )
             exp = f" ({rec.exposure_days} days exposure)" if rec.exposure_days > 0 else ""
             print(f"  [{status}] {rec.file_path} (Introduced: {rec.introduced_commit[:8]}){exp}")
 
@@ -120,7 +130,9 @@ def _render_text(res: dict[str, Any], details: bool, fail_on: str | None) -> int
             print(f"      Evidence : {f.evidence}")
             if details:
                 print(f"      Details  : {f.description}")
-                print(f"      Remediation:\n        {f.remediation.replace(chr(10), chr(10) + '        ')}")
+                print(
+                    f"      Remediation:\n        {f.remediation.replace(chr(10), chr(10) + '        ')}"
+                )
     else:
         print("\n[+] No Git security vulnerabilities or secret leaks identified.")
 
@@ -143,7 +155,9 @@ def _render_json(res: dict[str, Any]) -> int:
             "total_commits": meta.total_commits if meta else 0,
             "is_shallow": meta.is_shallow if meta else False,
             "completeness": meta.completeness.value if meta else "UNKNOWN",
-        } if meta else None,
+        }
+        if meta
+        else None,
         "summary": res.get("summary_counts", {}),
         "secret_lifecycles": [
             {

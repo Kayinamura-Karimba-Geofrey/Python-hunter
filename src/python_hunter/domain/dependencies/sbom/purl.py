@@ -5,6 +5,7 @@ package identifiers across PyPI, NPM, Cargo, Go, Maven, Composer, and Rubygems.
 """
 
 import urllib.parse
+
 from python_hunter.domain.dependencies.models import Ecosystem
 
 

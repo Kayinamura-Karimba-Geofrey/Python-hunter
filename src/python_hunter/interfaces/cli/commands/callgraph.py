@@ -10,7 +10,9 @@ from python_hunter.domain.common.enums import Severity
 from python_hunter.domain.findings.finding import Finding
 
 
-def register_callgraph_subcommand(subparsers: argparse._SubParsersAction) -> None:
+def register_callgraph_subcommand(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register 'callgraph' subcommand in CLI argument parser."""
     parser = subparsers.add_parser(
         "callgraph",
@@ -87,7 +89,9 @@ def _render_text(res: dict[str, Any], details: bool, fail_on: str | None) -> int
 
         print("\n--- Interprocedural Call Graph Edges ---")
         for edge in call_edges[:15]:
-            print(f"  {edge.caller_qualified_name} -> {edge.callee_qualified_name} [{edge.edge_type.value}]")
+            print(
+                f"  {edge.caller_qualified_name} -> {edge.callee_qualified_name} [{edge.edge_type.value}]"
+            )
         if len(call_edges) > 15:
             print(f"  ... and {len(call_edges) - 15} more edges.")
 

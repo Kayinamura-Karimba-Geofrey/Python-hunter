@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional, Set
+
 from python_hunter.domain.dependencies.models import Dependency
 
 
@@ -15,9 +15,23 @@ class LicenseAction(str, Enum):
 
 @dataclass
 class LicensePolicyRule:
-    allowed_licenses: Set[str] = field(default_factory=lambda: {"MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Unlicense", "CC0-1.0"})
-    prohibited_licenses: Set[str] = field(default_factory=lambda: {"GPL-3.0", "AGPL-3.0", "SSPL-1.0"})
-    review_required_licenses: Set[str] = field(default_factory=lambda: {"GPL-2.0", "LGPL-3.0", "MPL-2.0", "EPL-2.0"})
+    allowed_licenses: set[str] = field(
+        default_factory=lambda: {
+            "MIT",
+            "Apache-2.0",
+            "BSD-3-Clause",
+            "BSD-2-Clause",
+            "ISC",
+            "Unlicense",
+            "CC0-1.0",
+        }
+    )
+    prohibited_licenses: set[str] = field(
+        default_factory=lambda: {"GPL-3.0", "AGPL-3.0", "SSPL-1.0"}
+    )
+    review_required_licenses: set[str] = field(
+        default_factory=lambda: {"GPL-2.0", "LGPL-3.0", "MPL-2.0", "EPL-2.0"}
+    )
 
 
 @dataclass
@@ -31,7 +45,7 @@ class LicenseEvaluationResult:
 class LicensePolicyEngine:
     """Evaluates software dependencies against organizational open-source license policies."""
 
-    def __init__(self, rule: Optional[LicensePolicyRule] = None) -> None:
+    def __init__(self, rule: LicensePolicyRule | None = None) -> None:
         self.rule = rule or LicensePolicyRule()
 
     def evaluate_dependency(self, dep: Dependency) -> LicenseEvaluationResult:

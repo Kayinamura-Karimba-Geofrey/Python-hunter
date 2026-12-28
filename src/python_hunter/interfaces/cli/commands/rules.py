@@ -1,6 +1,7 @@
 """CLI Command handler for Security Rules management."""
 
 import sys
+
 from python_hunter.rules.ast import get_default_registry
 
 

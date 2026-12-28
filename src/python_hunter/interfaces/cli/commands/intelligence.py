@@ -10,9 +10,13 @@ from python_hunter.application.services.security_app_service import SecurityAppl
 console = Console()
 
 
-def register_intelligence_commands(subparsers: argparse._SubParsersAction) -> None:
+def register_intelligence_commands(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register 'intelligence', 'posture', 'remediation', and 'trends' commands."""
-    intel = subparsers.add_parser("intelligence", help="Security Intelligence Engine sources and updates")
+    intel = subparsers.add_parser(
+        "intelligence", help="Security Intelligence Engine sources and updates"
+    )
     intel_sub = intel.add_subparsers(dest="intelligence_action")
     intel_sub.add_parser("status", help="Display active intelligence sources and freshness state")
     intel_sub.add_parser("update", help="Update local intelligence database")

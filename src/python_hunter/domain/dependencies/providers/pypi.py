@@ -2,6 +2,7 @@
 
 import json
 import urllib.request
+
 from python_hunter.domain.dependencies.providers.base import (
     PackageMetadata,
     PackageMetadataProvider,
@@ -22,7 +23,7 @@ class PyPIMetadataProvider(PackageMetadataProvider):
         url = f"https://pypi.org/pypi/{package_name}/json"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "PythonHunter/0.1.0"})
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as response:
+            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as response:  # noqa: S310 - fixed https URL
                 if response.status != 200:
                     return None
                 data = json.loads(response.read().decode("utf-8"))

@@ -6,9 +6,13 @@ import sys
 from python_hunter.application.services.security_app_service import SecurityApplicationService
 
 
-def register_github_command(subparsers: argparse._SubParsersAction) -> None:
+def register_github_command(
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
     """Register the 'github' command group."""
-    github_p = subparsers.add_parser("github", help="Manage GitHub App integration, repositories, PRs, and webhooks")
+    github_p = subparsers.add_parser(
+        "github", help="Manage GitHub App integration, repositories, PRs, and webhooks"
+    )
     github_sub = github_p.add_subparsers(dest="github_action", help="GitHub actions")
     github_sub.add_parser("connect", help="Connect to GitHub App")
     github_sub.add_parser("repositories", help="List monitored GitHub repositories")
@@ -29,7 +33,9 @@ def run_github_command(args: argparse.Namespace) -> int:
         repos = [r for r in svc.list_repositories() if r["provider"] == "github"]
         sys.stdout.write(f"Monitored GitHub Repositories ({len(repos)}):\n")
         for r in repos:
-            sys.stdout.write(f"  • {r['name']} — Score: {r['security_score']}/100 [{r['risk_level']}]\n")
+            sys.stdout.write(
+                f"  • {r['name']} — Score: {r['security_score']}/100 [{r['risk_level']}]\n"
+            )
         return 0
 
     if action == "prs":
