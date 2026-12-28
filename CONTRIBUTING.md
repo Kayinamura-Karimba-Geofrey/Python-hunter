@@ -25,3 +25,10 @@ Thank you for your interest in contributing to **Python Hunter**!
 1. Open an issue describing the proposed change or bug fix.
 2. Ensure all CI pipeline checks pass cleanly before requesting review.
 3. Keep commits atomic, well-described, and signed if possible.
+
+## Releasing
+
+1. Set `__version__` in `src/python_hunter/__init__.py` and replace "(unreleased)" with the date in `CHANGELOG.md`, then merge to `main`.
+2. Tag that commit and push the tag, for example `git tag v0.1.0 && git push origin v0.1.0`.
+
+`.github/workflows/release.yml` then runs CI, builds the package and publishes it to PyPI. A published version cannot be replaced or reused.

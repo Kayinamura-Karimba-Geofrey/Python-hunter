@@ -19,6 +19,8 @@ This guide covers installing and verifying **Python Hunter** across development 
 
 ## 2. Installation Options
 
+> **Note:** the PyPI name `python-hunter` belongs to an unrelated project. This project will be published as `python-hunter-security`; until then, install it from source.
+
 ### Option A: Install from Source (Development / Latest)
 
 Recommended for development, testing, and contributors:

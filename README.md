@@ -84,6 +84,8 @@ src/python_hunter/
 
 ### Installation
 
+> **Note:** the PyPI name `python-hunter` belongs to an unrelated project. This project will be published as `python-hunter-security`; until then, install it from source.
+
 ```bash
 # Clone the repository
 git clone https://github.com/Kayinamura-Karimba-Geofrey/Python-hunter.git
